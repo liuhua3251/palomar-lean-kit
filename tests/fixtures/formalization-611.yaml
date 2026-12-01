@@ -1,0 +1,157 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/formalization.schema.json
+version: "v0.4"
+
+project:
+  name: "Erdős Problem 611: the Bollobás–Erdős clique-transversal threshold"
+  description: >-
+    A complete Lean 4 / Mathlib proof of the two solved variants of Erdős Problem 611 recorded in
+    google-deepmind/formal-conjectures. A clique is an inclusion-maximal complete subgraph and
+    tau(G) is the least number of vertices meeting every clique with at least two vertices. The
+    Bollobás–Erdős theorem says that if every clique of an n-vertex graph G has at least
+    n + 3 - 2 sqrt(n) vertices then tau(G) = 1; the matching construction (the complement of the
+    corona of K_m) gives, for every m >= 2, an m^2-vertex graph whose cliques all have at least
+    m^2 + 2 - 2m vertices but with tau(G) >= 2. The proof establishes, by an exchange argument and
+    double counting, that every graph without a universal vertex has a clique of at most
+    n + 2 - 2 sqrt(n) vertices, which is the Bollobás–Cockayne bound i(H) <= n + 2 - 2 sqrt(n) on
+    the independent domination number of the complement H.
+  authors:
+    - name: "liuhua"
+  license: "Apache-2.0"
+  responsible_maintainers:
+    - name: "liuhua"
+
+classification:
+  arxiv: ["math.CO"]
+  msc2020: ["05C69", "05C35"]
+
+sources:
+  - title: "Graph-theoretic parameters concerning domination, independence, and irredundance"
+    authors:
+      - "Béla Bollobás"
+      - "Ernest J. Cockayne"
+    id: "doi:10.1002/jgt.3190030306"
+    type: "article"
+    location: "J. Graph Theory 3 (1979), 241–249"
+    relationship: "independently-proves"
+    note: >-
+      Proves that every graph on n vertices without isolated vertices has an independent dominating
+      set of at most n + 2 - 2 sqrt(n) vertices. Applied to the complement of G, this is the
+      statement that a graph without a universal vertex has a maximal clique of at most
+      n + 2 - 2 sqrt(n) vertices, the key step of the Bollobás–Erdős theorem. The Lean proof uses its
+      own argument (a minimum maximal clique, an exchange inequality and double counting over a
+      minimum cover); it does not follow the paper.
+    license: "unknown"
+    author_endorsement: "not-contacted"
+  - title: "Covering the cliques of a graph with vertices"
+    authors:
+      - "Paul Erdős"
+      - "Tibor Gallai"
+      - "Zsolt Tuza"
+    id: "doi:10.1016/0012-365X(92)90681-5"
+    type: "article"
+    location: "Discrete Math. 108 (1992), 279–289"
+    relationship: "background"
+    note: >-
+      Introduces the clique transversal number and the questions recorded as Erdős Problem 611.
+    license: "unknown"
+    author_endorsement: "not-contacted"
+  - title: "Erdős Problem 611"
+    contributors:
+      - name: "Thomas Bloom"
+        role: "maintainer of erdosproblems.com"
+    id: "https://www.erdosproblems.com/611"
+    type: "web page"
+    location: "https://www.erdosproblems.com/611"
+    relationship: "background"
+    note: >-
+      Records the Bollobás–Erdős threshold n + 3 - 2 sqrt(n) for tau(G) = 1 and its sharpness.
+    license: "unknown"
+    author_endorsement: "not-contacted"
+
+related_formalizations:
+  - id: "https://github.com/google-deepmind/formal-conjectures/blob/77fb06af3eb469516ed713f80bc559ffa86dbd49/FormalConjectures/ErdosProblems/611.lean"
+    relationship: "builds-on"
+    note: >-
+      The two advertised theorems and the definitions they use (cliqueSizes, IsBigMaximalClique,
+      IsCliqueTransversal, cliqueTransversalNumber, AllMaximalCliquesAtLeast) are copied verbatim, in
+      name and type, from formal-conjectures, where the statements are recorded as research solved
+      with sorry. A local check recompiles the proof against formal-conjectures (Lean and Mathlib
+      v4.33.1) and proves type_of% of both upstream declarations.
+  - id: "https://github.com/lefttosolve2/open-math-agents"
+    relationship: "independent"
+    note: >-
+      The open-math-agents aggregator contains separate machine-generated proofs of the same two
+      formal-conjectures statements (proofs/Erdos611.erdos_611.variants.bollobas_erdos.lean and
+      proofs/Erdos611.erdos_611.variants.bollobas_erdos_sharp.lean). They were not consulted or used
+      here; this development has its own proof and organisation.
+
+status:
+  scope: >-
+    Proves both statements exactly as recorded in formal-conjectures, without sorry,
+    native_decide or custom axioms. The sharpness statement is the one recorded upstream: it
+    covers n = m^2 with m >= 2 and shows that n + 3 - 2 sqrt(n) cannot be lowered to
+    n + 2 - 2 sqrt(n) for those n. The open questions of Erdős Problem 611 (parts i and ii) are not
+    addressed.
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms: []
+
+automation:
+  methods:
+    - method: "agent"
+      models: ["claude-opus-5-5"]
+      framework: "Claude Code"
+      tool_setup: >-
+        Claude Code (Anthropic) as a coding agent in a local Lean 4 / Mathlib project, compiling with
+        lake and the Lean server, under the direction of the maintainer, who chose the problem and
+        the collision checks and reviewed the result.
+      cost:
+        wall_time: "one working session on 2026-11-30"
+        spend_usd: "subscription-based"
+        hardware: "Apple Silicon Mac with 8 GB of memory"
+      prompting_notes: >-
+        The agent surveyed the solved-but-unproved statements of formal-conjectures for prior work,
+        derived the exchange and double-counting proof on paper, and then wrote the Lean
+        development; the statements were kept verbatim from formal-conjectures.
+  spend_usd: "subscription-based"
+  notes: >-
+    AI-assisted formalization under human direction. Checked with lake --wfail build, #print axioms,
+    a pp.all comparison of the Challenge and Solution definitions, lake comparator with the Lean,
+    NanoDa and con-ron kernels, and a type_of% transfer to formal-conjectures.
+
+fidelity:
+  divergences: >-
+    None known. The Challenge declarations match formal-conjectures commit 77fb06af verbatim in
+    namespace, name and type.
+
+review:
+  status: "self-assessed"
+  reviewers:
+    - "none"
+  notes: >-
+    Self-assessed. The statements were compared with formal-conjectures and erdosproblems.com, and
+    the proof was checked mechanically as described above. No independent human referee has
+    reviewed the formalization.
+
+alignment:
+  namespace: "Erdos611"
+  statements:
+    - source: "Bollobás–Erdős theorem (erdosproblems.com/611); formal-conjectures ErdosProblems/611.lean"
+      lean: "Erdos611.erdos_611.variants.bollobas_erdos"
+      module: "Solution"
+      status: "proved"
+      note: >-
+        If every maximal clique of a graph on n vertices has at least n + 3 - 2 sqrt(n) vertices then
+        its clique transversal number is 1.
+    - source: "Sharpness of the Bollobás–Erdős threshold (erdosproblems.com/611); formal-conjectures ErdosProblems/611.lean"
+      lean: "Erdos611.erdos_611.variants.bollobas_erdos_sharp"
+      module: "Solution"
+      status: "proved"
+      note: >-
+        For every m >= 2, a graph on m^2 vertices whose maximal cliques all have at least
+        m^2 + 2 - 2m vertices and whose clique transversal number is at least 2.
+
+acknowledgements: >-
+  Built on Lean 4 and Mathlib. The statements and definitions are taken from Google DeepMind's
+  formal-conjectures repository (Apache-2.0), and the repository layout and CI scripts follow the
+  Palomar Registry template (Apache-2.0).

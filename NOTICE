@@ -1,0 +1,14 @@
+palomar-lean-kit
+Copyright 2026 liuhua
+
+This product includes material from PalomarRegistry/PalomarTemplate
+(https://github.com/PalomarRegistry/PalomarTemplate, commit 2891de4c48955af824969a263d31b25e7a9a1406),
+licensed under the Apache License, Version 2.0:
+  src/palomar_kit/data/formalization-template.yaml
+  src/palomar_kit/data/check-lean-sources.py
+  src/palomar_kit/data/verify-comparator.sh
+  the project layout and CI steps reproduced in src/palomar_kit/templates.py
+  the source scanner adapted in src/palomar_kit/checks.py (has_module_header, lean_source_files)
+
+The submission client implements the protocol published at
+https://submit.palomar-registry.org/llms.txt. palomar-lean-kit is not affiliated with Palomar.

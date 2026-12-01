@@ -1,0 +1,159 @@
+---
+name: palomar-lean
+description: Prepare, check and submit a Lean 4 formalization to the Palomar Registry and link it from google-deepmind/formal-conjectures, on a small-memory machine. Use when the user wants to formalize a `research solved` statement from formal-conjectures, check whether someone already did it, scaffold a Palomar Challenge/Solution repository, run Palomar's checks locally (module headers, line limits, pp.all identity, axioms, lake comparator), write a type_of% transfer check, submit with the no-browser gh protocol, or open the `@[formal_proof]` PR.
+---
+
+# Palomar + formal-conjectures workflow (palomar-lean-kit)
+
+This skill drives the `palomar-kit` CLI (https://github.com/liuhua3251/palomar-lean-kit).
+Run it as `palomar-kit …` if installed, or `<kit>/bin/palomar-kit …` from a checkout.
+If `lake` is not on PATH, set `ELAN_HOME` (or source the user's environment script) first.
+
+## Ground rules (do not break these)
+
+1. **One Lean process at a time.** Never start two `lake build` / `lean` runs together, and
+   never let Lake build Mathlib itself on an 8 GB machine. `palomar-kit check` builds one
+   module per call with `LEAN_NUM_THREADS=1` and refuses to start if another `lean` runs.
+2. **Upstream actions need the user's explicit yes**: creating repositories, pushing,
+   opening issues/PRs, submitting to Palomar, registering. Say what you will do and wait.
+3. **Never drive the Palomar browser sign-in.** The `gh` path (`palomar-kit submit`) is
+   allowed, but first show the user the repository, commit, comparator path and the
+   relationship you will declare (a permanent claim about *them*) and get agreement.
+   Only then pass `--yes`.
+4. **Never register on your own initiative.** Show the user the review (`palomar-kit review`),
+   explain that registration publishes the repository, commit and review permanently, and
+   run `palomar-kit register --review-sha256 … --confirm` only when they tell you to.
+   Do not paste a review anywhere public before registration.
+5. **The access token is a credential.** It lives in `~/.config/palomar-kit/submissions/`
+   (mode 0600). Never print, log or commit it.
+6. **Honest metadata.** Disclose AI assistance in `formalization.yaml` (`automation`),
+   and record earlier formalizations (including aggregator proofs) in
+   `related_formalizations`. Palomar rejects deceptive or promotional metadata.
+
+## 1. Environment
+
+```bash
+palomar-kit doctor        # RAM/swap, lake/lean, bubblewrap, gh scopes (submit needs `gist`)
+palomar-kit cache list --root ~/   # built Mathlib checkouts you can reuse
+```
+
+Palomar needs Lean ≥ v4.35.0-rc2, and the project toolchain must equal the Mathlib
+revision's `lean-toolchain` exactly. Pick a cache whose toolchain you want to target.
+
+## 2. Prior-work check ("three checks") before writing any Lean
+
+```bash
+palomar-kit collide erdos_611 bollobas_erdos "Erdős Problem 611"
+```
+
+It runs:
+
+1. **Palomar Registry** (`data.palomar-registry.org/api/v1/results?q=…`). A hit is
+   flagged only if a term occurs in the title or theorem names; read flagged entries.
+2. **formal-conjectures PRs and issues** (`gh search prs/issues`; `erdos_NNN` is expanded to
+   `ErdosProblems/NNN` and `Erdős Problem NNN`). Flagged titles mention proofs, links or
+   Palomar. Open them: a "formalise problem N" PR only adds the statement, while
+   "link formal proof" or "prove …" PRs are collisions. For a claimed issue, check whether
+   the author ticked "I plan to add this myself".
+3. **Aggregators** (file trees of `lefttosolve2/open-math-agents` and `plby/lean-proofs`,
+   cached for a day) plus GitHub code search outside formal-conjectures. Open a flagged
+   file and check that it is a complete proof: grep for `sorry`, but note that some
+   aggregator files mention `sorry` only in a header comment.
+
+Also search the mathematics (theorem names, author names, e.g. "Sidorenko trees"), not just
+problem numbers: several Palomar authors register whole textbook areas.
+Interpretation:
+- Registered on Palomar, or an open/merged `formal_proof` PR → choose another target.
+- Only an unregistered aggregator proof → tell the user. It is their decision whether that
+  counts as a collision; if they proceed, record it as `relationship: independent`.
+
+## 3. Scaffold
+
+```bash
+palomar-kit init my-proof --name MyProof --title "…" \
+  --mathlib-from <project with a built Mathlib> --git-author "Name <email>"
+```
+
+On APFS (macOS) the Mathlib build is cloned with `cp -c -R`: seconds, no extra disk space.
+The project gets `Challenge.lean`, `Solution.lean`, `MyProof/Basic.lean`, `comparator.json`,
+a `formalization.yaml` v0.4 template (every `TEMPLATE:` value must be replaced), `ci.yml`
+(build with `--wfail`, axiom audit, sandboxed `lake comparator`) and `palomar-preflight.yml`
+(Palomar's reusable workflow, pinned to a full commit).
+
+## 4. Writing the statement and proof
+
+- **Challenge.lean** is the audited surface (≤ 1,000 lines, ≤ 100 KiB). For a
+  formal-conjectures target, copy the upstream definitions and theorem statements
+  **verbatim, with the same names and namespaces**, so the link is the identity.
+- Put the proof in the library under a **different namespace** (e.g. `CliqueTransversal`)
+  with definitions whose bodies equal the Challenge's. Then **Solution.lean** restates the
+  Challenge definitions verbatim and proves each theorem by `fun … => Library.thm …`
+  (definitional unfolding bridges the two copies).
+- Every file starts with `module`; use `public import` and `@[expose] public section`.
+- Keep proofs version-robust: prefer imports that exist in both the Palomar toolchain and
+  the upstream one (e.g. `Mathlib.Analysis.Real.Sqrt` gives `ℝ` and `√` on v4.33–v4.36,
+  while `Mathlib.Data.Real.Basic` is deprecated on v4.36), and avoid tactics deprecated in
+  one of them (`push_neg` warns on v4.36; write the contrapositive by hand).
+- Prototype with a scratch file that imports only the Mathlib modules you need and
+  `lake env lean -DElab.async=false File.lean` (seconds). `import Mathlib` costs minutes
+  and gigabytes on a small machine.
+
+## 5. Local checks
+
+```bash
+palomar-kit check            # static: sources, comparator.json, toolchain, manifest, metadata, workflows
+palomar-kit check --full     # + serial --wfail build, pp.all identity, axioms, lake comparator
+```
+
+- **pp.all identity** lists every declaration of the Challenge module (with a Lean
+  metaprogram), prints definitions and compared theorem types with `pp.all` in both
+  modules and diffs them. A difference means Comparator will reject: usually an import
+  changed how something elaborates (instances, coercions).
+- **lake comparator** uses the toolchain's own comparator with the NanoDa and con-ron
+  kernels, as Palomar does. It needs bubblewrap (Linux). On macOS add `--no-sandbox` for
+  your own trusted project only; the CI job runs the sandboxed version.
+
+## 6. type_of% transfer to formal-conjectures
+
+The Palomar repository and formal-conjectures pin different Lean versions, so the library
+is recompiled inside formal-conjectures:
+
+```bash
+palomar-kit typeof --lib Lib/Defs.lean --lib Lib/Main.lean \
+  --upstream-import 'FormalConjectures.ErdosProblems.«611»' \
+  --pair 'Erdos611.erdos_611.variants.bollobas_erdos=CliqueTransversal.bollobas_erdos' \
+  -o TypeOfTransfer.lean --run --upstream-root <formal-conjectures checkout>
+```
+
+List `--lib` files in dependency order. Each pair becomes
+`theorem transfer_i : type_of% @Upstream := @Local`, and `#print axioms` must show only
+`propext`, `Classical.choice`, `Quot.sound`. Build the upstream module first
+(`lake build 'FormalConjectures.ErdosProblems.«611»'`, one process). Do not commit the
+generated file upstream; paste it into the PR description instead.
+
+## 7. Publish (each step needs the user's go-ahead)
+
+1. Push; wait for `CI` and `Palomar preflight` to pass (Palomar requires a passing preflight).
+2. Submit: in the browser at https://submit.palomar-registry.org/ (the user signs in), or
+   `palomar-kit submit --repo owner/name --commit <sha> --relationship maintainer`
+   (prompts; `--yes` only after the user agreed to these exact values; `--dry-run` previews).
+3. `palomar-kit status --watch` polls at the protocol's pace (60 s while running, 300 s while
+   awaiting review). Then `palomar-kit review`, show it to the user, fix requested changes
+   in a new commit if needed, and register only on their instruction.
+4. formal-conjectures PR: add
+   `formal_proof using lean4 at "https://palomar-registry.org/entry.html?id=PALOMAR-…&version=1"`
+   to the `@[category research solved, …]` attribute (the `formal_proof_palomar` linter
+   requires a Palomar entry link), build the file with `lake --wfail build '<Module>'`,
+   and include the transfer block and `#print axioms` output in the PR body.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Mathlib is not built` | run init with `--mathlib-from`, or `lake exe cache get` (downloads) |
+| `other lean process(es) running` | wait; do not run two Lean jobs on 8 GB |
+| pp.all difference | make the Challenge and Solution imports elaborate the same; compare the printed terms |
+| comparator `skip` on macOS | `--no-sandbox` locally; CI runs the sandbox |
+| `gh token has no gist scope` | `gh auth refresh -s gist`, or submit in the browser |
+| submit 429 / 503 | wait for the reported retry time; do not loop |
+| review 404 | the review or its digest is not recorded yet; poll later |

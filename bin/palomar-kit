@@ -1,0 +1,4 @@
+#!/bin/sh
+# Run palomar-kit straight from a checkout, without installing anything.
+here=$(cd "$(dirname "$0")/.." && pwd)
+PYTHONPATH="$here/src${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m palomar_kit "$@"
