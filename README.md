@@ -39,20 +39,41 @@ palomar-kit init ../my-proof --name MyProof --mathlib-from ~/some/project/with/b
 
 Then `cd ../my-proof && palomar-kit check --full` (add `--no-sandbox` on macOS).
 
-## Showcase: `erdos-611-clique-transversal`
+## Showcase
 
-[liuhua3251/erdos-611-clique-transversal](https://github.com/liuhua3251/erdos-611-clique-transversal)
-proves both `research solved` variants of Erdős Problem 611 (the Bollobás–Erdős
-clique-transversal threshold). It was built with this workflow, and these are real runs of
-the kit on an 8 GB Apple Silicon Mac:
+Three Erdős problems have been formalized end to end with this workflow, all on an 8 GB Apple
+Silicon Mac. Each repository proves `research solved` statements of formal-conjectures verbatim
+(same names, types and definitions). Apart from the statement of record `Challenge.lean`, whose
+`sorry` placeholders Palomar requires, there is no `sorry` and no `native_decide`, and the proofs
+use only the axioms `propext`, `Classical.choice` and `Quot.sound`:
 
-| Step | Result |
-|---|---|
-| `collide erdos_611` | formal-conjectures #6816 (statement only), and two unregistered aggregator proofs flagged for review |
-| `init … --mathlib-from <v4.36.0 project>` | 7.3 GB Mathlib build reused by APFS clone in **21.8 s**, free disk space unchanged |
-| `check --full --no-sandbox` | **11/11 passed in 204 s**: serial `--wfail` build of 7 modules, pp.all identity of 5 definitions and 2 theorem types, axioms `[propext, Classical.choice, Quot.sound]`, `lake comparator` accepted by NanoDa, con-ron and Lean |
-| `typeof --run` in formal-conjectures (Lean v4.33.1) | both upstream declarations proved, standard axioms only |
-| GitHub | `CI` and `Palomar preflight` green on the submitted commit |
+| Repository | Mathematics | Statements proved (`Challenge.lean`) | Lean code |
+|---|---|---|---|
+| [liuhua3251/erdos-611-clique-transversal](https://github.com/liuhua3251/erdos-611-clique-transversal) | Graph theory: the Bollobás–Erdős clique-transversal threshold $n + 3 - 2\sqrt n$ and the extremal graph (complement of the corona of $K_m$) showing it is sharp | `Erdos611.erdos_611.variants.bollobas_erdos`<br>`Erdos611.erdos_611.variants.bollobas_erdos_sharp` | 7 modules, 890 lines |
+| [liuhua3251/erdos-531-folkman-lower-bound](https://github.com/liuhua3251/erdos-531-folkman-lower-bound) | Ramsey theory / additive combinatorics: Folkman's theorem and the Erdős–Spencer lower bound $F(k) \ge 2^{c k^2/\log k}$ (with $c = 1/100$) | `Erdos531.erdos_531.variants.folkman`<br>`Erdos531.erdos_531.variants.erdos_spencer` | 9 modules, 1,054 lines |
+| [liuhua3251/erdos-623-erdos-hajnal](https://github.com/liuhua3251/erdos-623-erdos-hajnal) | Set theory: the Erdős–Hajnal set-mapping theorem — for $\aleph_0 \le \lvert X\rvert < \aleph_\omega$ some $f$ on finite subsets has $f(A) \notin A$ and no infinite independent set | `Erdos623.erdos_623.variants.lt_aleph_omega` | 6 modules, 548 lines |
+
+Line counts are `wc -l` over every tracked `.lean` file:
+
+| Repository | `Challenge` / `Solution` | Library files (lines) | Library theorems used by `Solution` |
+|---|---|---|---|
+| erdos-611 | 106 / 79 | `Erdos611` 31: `Defs` 60, `Exchange` 292, `Threshold` 117, `Sharp` 205 | `CliqueTransversal.bollobas_erdos`, `CliqueTransversal.bollobas_erdos_sharp` |
+| erdos-531 | 89 / 65 | `Erdos531Folkman` 35: `Defs` 49, `Folkman` 218, `SubsetSums` 162, `Counting` 205, `Arithmetic` 176, `LowerBound` 55 | `Folkman.folkman`, `Folkman.erdos_spencer` |
+| erdos-623 | 61 / 56 | `Erdos623ErdosHajnal` 32: `Pointing` 156, `Encoding` 183, `Main` 60 | `SetMapping.lt_aleph_omega` |
+
+What the kit reported on these repositories (Lean/Mathlib v4.36.0 for the Palomar checks):
+
+| Step | erdos-611 | erdos-531 | erdos-623 |
+|---|---|---|---|
+| Prior-work check | `collide erdos_611`: formal-conjectures #6816 (statement only) and two unregistered aggregator proofs, flagged and recorded as `independent` | a lean-genius proof of Folkman's theorem for a variant definition (Erdős–Spencer not proved), found after the proof was written; recorded as `independent` | no earlier formal proof (one aggregator only states the theorem as an axiom) |
+| `init` | `--mathlib-from`: 7.3 GB Mathlib build reused by APFS clone in **21.8 s**, free disk space unchanged | scaffolded with `init` | scaffolded with `init` |
+| `check --full --no-sandbox` | **11/11** in 204 s: `--wfail` build of 7 modules, `pp.all` identity of 5 definitions and 2 theorem types | **11/11**: build of 9 modules, `pp.all` identity of 3 definitions and 2 theorem types | **11/11**: build of 6 modules, `pp.all` identity of the theorem type; one `lake comparator` run 33–37 s, peak about 1.6 GB |
+| `lake comparator` kernels | Lean, NanoDa, con-ron | Lean, NanoDa, con-ron | Lean, NanoDa, con-ron |
+| `typeof --run` in formal-conjectures (v4.33.1) | both statements on `main` | both statements of PR [#8743](https://github.com/google-deepmind/formal-conjectures/pull/8743) | the statement of PR [#8764](https://github.com/google-deepmind/formal-conjectures/pull/8764) |
+
+Every `#print axioms` above is `[propext, Classical.choice, Quot.sound]`. The erdos-623 library
+declares `universe u` in three files; since 0.2.0, `typeof` keeps such files valid when
+concatenated (see the `typeof` row below).
 
 ## Commands
 
@@ -62,15 +83,16 @@ the kit on an 8 GB Apple Silicon Mac:
 | `cache list` / `cache clone` | find built Mathlib checkouts; clone `.lake/packages` (APFS `cp -c`, Linux `--reflink=auto`) |
 | `init DIR --name N [--mathlib-from P]` | PalomarTemplate layout: Challenge/Solution, library, `comparator.json`, `formalization.yaml` v0.4, `ci.yml`, `palomar-preflight.yml`, Apache-2.0 `LICENSE`, `lake-manifest.json` matching the reused cache |
 | `check [--full]` | module headers, 10,000-line and Challenge 1,000-line/100 KiB limits, symlinks, `comparator.json` rules, toolchain ≥ v4.35.0-rc2, Mathlib/toolchain alignment, `formalization.yaml` fields and `TEMPLATE` leftovers, preflight pinning; with `--full`: serial build, pp.all identity, axiom audit, `lake comparator` with NanoDa and con-ron |
-| `typeof` | generate (and with `--run` compile) a `type_of%` transfer file inside the upstream repository |
+| `typeof` | generate (and with `--run` compile) a `type_of%` transfer file inside the upstream repository; library files keep their own scopes, and duplicate `universe` declarations are dropped |
 | `collide TERMS…` | three prior-work checks: Palomar Registry, formal-conjectures PRs/issues, aggregator trees and code search |
 | `search QUERY` | read-only Palomar Registry search |
 | `submit` | the five-step `gh` protocol of [`llms.txt`](https://submit.palomar-registry.org/llms.txt): intake → verification tag → secret gist → verify → cleanup |
-| `status [--watch]` · `review` | submission state at the protocol's polling pace; the private review and its digest |
-| `register --review-sha256 D` | permanent registration, only for a review you have read, with an explicit confirmation |
-| `withdraw` · `submissions` | withdraw; list saved submissions (tokens redacted) |
+| `status [ID] [--watch]` · `review [ID]` | submission state at the protocol's polling pace; the private review and its digest |
+| `register [ID] --review-sha256 D` | permanent registration, only for a review you have read, with an explicit confirmation |
+| `withdraw [ID]` · `submissions` | withdraw; list saved submissions (tokens redacted) |
 
-All commands take `--help`; `check`, `collide`, `search` and `status` take `--json`.
+All commands take `--help`; `check`, `collide`, `search` and `status` take `--json`. `ID` is a saved
+submission id (`palomar-kit status bd7au0f7wamg`, or `--id …`); without it the latest is used.
 
 ## Low-memory design
 
@@ -140,7 +162,17 @@ of an AI coding agent (Claude Code).
 - **三件套防撞车**：`palomar-kit collide erdos_611` 同时查 Palomar 注册表、formal-conjectures 的 PR/Issue（自动补搜 `ErdosProblems/611`），以及 open-math-agents、plby 等聚合库的文件树和 GitHub 代码搜索。可疑项会标 `!`。
 - **秒级脚手架**：`palomar-kit init` 按 PalomarTemplate 生成全套文件。加 `--mathlib-from` 时，在 macOS APFS 上用 `cp -c -R` 克隆本机已编好的 Mathlib，7.3GB 只要约 20 秒，不额外占磁盘。
 - **本地全套预检**：`palomar-kit check --full` 逐个模块串行编译（`LEAN_NUM_THREADS=1`，检测到别的 lean 进程就拒绝启动），再依次做 `pp.all` 逐字比对 Challenge 与 Solution、`#print axioms` 只允许三条标准公理、`lake comparator` 三内核复核（macOS 没有 bubblewrap，加 `--no-sandbox`）。
-- **跨版本对齐**：`palomar-kit typeof --run` 把你的证明库拼成一个普通 Lean 文件放进 formal-conjectures 编译，证明 `type_of% @上游声明`。
-- **无浏览器提交**：`palomar-kit submit` 实现官方 5 步 `gh` 协议。token 以 0600 权限保存，绝不打印；轮询节奏按官方要求。`register` 必须先看过审稿意见并手动输入 `REGISTER`，绝不自动注册。
-- **Agent Skill**：`skills/palomar-lean/SKILL.md` 可直接放进 `~/.claude/skills/`，教 Agent 按上面的流程做事，并遵守“上游操作先问人”的规矩。
-- **真实案例**：[`erdos-611-clique-transversal`](https://github.com/liuhua3251/erdos-611-clique-transversal) 就是用这套流程做的。实测 `check --full` 11 项全过，用时 204 秒；`typeof` 在 formal-conjectures（v4.33.1）里两条都证通。
+- **跨版本对齐**：`palomar-kit typeof --run` 把你的证明库拼成一个普通 Lean 文件放进 formal-conjectures 编译，证明 `type_of% @上游声明`。拼接时保留每个文件自己的作用域：多个文件顶层各写一次 `universe u` 也不会再报“重复声明”（0.2.0 修复）。
+- **无浏览器提交**：`palomar-kit submit` 实现官方 5 步 `gh` 协议。token 以 0600 权限保存，绝不打印；轮询节奏按官方要求。`register` 必须先看过审稿意见并手动输入 `REGISTER`，绝不自动注册。`status`、`review`、`register`、`withdraw` 可直接带提交编号，例如 `palomar-kit status bd7au0f7wamg`（等同于 `--id`）。
+- **Agent Skill**：`skills/palomar-lean/SKILL.md` 可直接放进 `~/.claude/skills/`，教 Agent 按上面的流程做事，并遵守“上游操作先问人”的规矩。其中记录了 Williamson 35 可行性测试的教训：禁用 `native_decide` 时，内核算术很慢（con-ron 约每秒 4×10⁴ 次 `Nat` 运算，17 万次求值就让 Lean 内核超过 3.4 GB 开始换页），所以大规模枚举之前必须先做小规模的三内核（Lean、NanoDa、con-ron）基准测试再外推。
+### 真实案例
+
+下面三个仓库都是用这套流程在 8GB 内存的 Apple Silicon Mac 上完成的。每个仓库都逐字证明 formal-conjectures 中的 `research solved` 命题；除 Palomar 要求留 `sorry` 占位的命题文件 `Challenge.lean` 外零 `sorry`、不用 `native_decide`，只依赖 `propext`、`Classical.choice`、`Quot.sound` 三条标准公理；`check --full` 均 11 项全过（`lake comparator` 由 Lean、NanoDa、con-ron 三个内核复核），`typeof` 在 formal-conjectures（v4.33.1）里都证通。
+
+| 仓库 | 数学内容 | 证明的命题（`Challenge.lean`） | Lean 代码 |
+|---|---|---|---|
+| [liuhua3251/erdos-611-clique-transversal](https://github.com/liuhua3251/erdos-611-clique-transversal) | 图论：Bollobás–Erdős 团横截阈值 $n+3-2\sqrt n$，以及说明阈值不可降低的极值图（$K_m$ 冠图的补图） | `Erdos611.erdos_611.variants.bollobas_erdos`<br>`Erdos611.erdos_611.variants.bollobas_erdos_sharp` | 7 个模块，890 行（Challenge 106、Solution 79） |
+| [liuhua3251/erdos-531-folkman-lower-bound](https://github.com/liuhua3251/erdos-531-folkman-lower-bound) | Ramsey 理论 / 加性组合：Folkman 定理与 Erdős–Spencer 下界 $F(k)\ge 2^{ck^2/\log k}$（取 $c=1/100$） | `Erdos531.erdos_531.variants.folkman`<br>`Erdos531.erdos_531.variants.erdos_spencer` | 9 个模块，1054 行（Challenge 89、Solution 65） |
+| [liuhua3251/erdos-623-erdos-hajnal](https://github.com/liuhua3251/erdos-623-erdos-hajnal) | 集合论：$\aleph_0\le\lvert X\rvert<\aleph_\omega$ 上的 Erdős–Hajnal 集合映射定理 | `Erdos623.erdos_623.variants.lt_aleph_omega` | 6 个模块，548 行（Challenge 61、Solution 56） |
+
+实测数据：erdos-611 的 `init --mathlib-from` 用 APFS 克隆 7.3GB Mathlib 只花 21.8 秒，`check --full` 用时 204 秒；erdos-623 单次 `lake comparator` 33–37 秒，峰值内存约 1.6GB。三个库里 `Solution` 调用的定理分别是 `CliqueTransversal.bollobas_erdos(_sharp)`、`Folkman.folkman` / `Folkman.erdos_spencer`、`SetMapping.lt_aleph_omega`；对应的上游命题分别在 formal-conjectures 的 `main`、PR #8743 和 PR #8764。

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "palomar-lean-kit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Scaffold, check on small machines, and submit Lean 4 formalizations to the Palomar Registry"
 readme = "README.md"
 license = { text = "Apache-2.0" }

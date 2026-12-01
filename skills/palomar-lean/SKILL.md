@@ -1,6 +1,6 @@
 ---
 name: palomar-lean
-description: Prepare, check and submit a Lean 4 formalization to the Palomar Registry and link it from google-deepmind/formal-conjectures, on a small-memory machine. Use when the user wants to formalize a `research solved` statement from formal-conjectures, check whether someone already did it, scaffold a Palomar Challenge/Solution repository, run Palomar's checks locally (module headers, line limits, pp.all identity, axioms, lake comparator), write a type_of% transfer check, submit with the no-browser gh protocol, or open the `@[formal_proof]` PR.
+description: Prepare, check and submit a Lean 4 formalization to the Palomar Registry and link it from google-deepmind/formal-conjectures, on a small-memory machine. Use when the user wants to formalize a `research solved` statement from formal-conjectures, check whether someone already did it, scaffold a Palomar Challenge/Solution repository, run Palomar's checks locally (module headers, line limits, pp.all identity, axioms, lake comparator), plan a proof by kernel computation without native_decide (benchmark the three kernels first), write a type_of% transfer check, submit with the no-browser gh protocol, or open the `@[formal_proof]` PR.
 ---
 
 # Palomar + formal-conjectures workflow (palomar-lean-kit)
@@ -113,7 +113,37 @@ palomar-kit check --full     # + serial --wfail build, pp.all identity, axioms, 
   kernels, as Palomar does. It needs bubblewrap (Linux). On macOS add `--no-sandbox` for
   your own trusted project only; the CI job runs the sandboxed version.
 
-## 6. type_of% transfer to formal-conjectures
+## 6. Proofs by computation: benchmark the three kernels before enumerating
+
+Palomar permits only `propext`, `Classical.choice` and `Quot.sound`, and Comparator replays every
+proof in the Lean kernel and in the external kernels NanoDa and con-ron. `native_decide` adds the
+axiom `Lean.ofReduceBool`, so a finite check must be a *kernel* computation (`decide`,
+`decide +kernel`, `rfl` on a `Bool`/`Nat` function). Kernel arithmetic is orders of magnitude
+slower than compiled code, and con-ron is the slowest of the three. **Never start a large
+enumeration before a small three-kernel benchmark:**
+
+1. Write the inner step of the search as a function, and a scratch Palomar project (`palomar-kit
+   init`) whose Solution proves one benchmark instance by `decide` (or `rfl`) at about 1/1000 to
+   1/100 of the full size, e.g. `bench 17000 = v` where `bench n` runs `n` evaluations.
+2. Run `palomar-kit check --full --no-sandbox` on it, then time each part separately:
+   elaboration (the build), the Lean kernel alone, and NanoDa and con-ron (`lake comparator
+   --config` with a copy of `comparator.json` whose `external_kernels` lists one kernel at a
+   time), plus the peak memory of each process (`/usr/bin/time -l` on macOS, `-v` on Linux).
+3. Extrapolate linearly in the number of evaluations, not of candidates, and compare with the
+   budget: Palomar's CI and an 8 GB machine allow minutes per kernel and a few GB, not hours.
+   If it does not fit, shrink the search mathematically first (symmetry, compression,
+   meet-in-the-middle) and benchmark again, or choose another target. Do not "just try" the
+   full run: the Lean kernel can push the machine into swap long before it finishes.
+
+Measured on an 8 GB Mac (Lean v4.36.0) for Williamson matrices of order 35 (formal-conjectures
+`HadamardConjecture.variants.williamson_35`): 17,000 evaluations of a 35-bit periodic
+autocorrelation (popcount of `a xor rot a t`) took about 2 s to elaborate, about 5 s in the Lean
+kernel, 1 s more in NanoDa and 7 s more in con-ron (about 4·10⁴ `Nat` operations per second).
+At 170,000 evaluations the Lean kernel grew past 3.4 GB and started swapping. Even after
+symmetry and compression the search needs millions of pair checks, so the target was dropped
+after the benchmark, before any large run.
+
+## 7. type_of% transfer to formal-conjectures
 
 The Palomar repository and formal-conjectures pin different Lean versions, so the library
 is recompiled inside formal-conjectures:
@@ -125,13 +155,17 @@ palomar-kit typeof --lib Lib/Defs.lean --lib Lib/Main.lean \
   -o TypeOfTransfer.lean --run --upstream-root <formal-conjectures checkout>
 ```
 
-List `--lib` files in dependency order. Each pair becomes
+List `--lib` files in dependency order. The files are concatenated with module boundaries
+kept: each file's `@[expose] public section` becomes a plain `section`, scopes a file leaves open
+are closed at its end, and a `universe` name already declared in an enclosing scope (several
+files with top-level `universe u`) is dropped with a `/- palomar-kit typeof: … -/` marker, so the
+generated file needs no hand edits. Each pair becomes
 `theorem transfer_i : type_of% @Upstream := @Local`, and `#print axioms` must show only
 `propext`, `Classical.choice`, `Quot.sound`. Build the upstream module first
 (`lake build 'FormalConjectures.ErdosProblems.«611»'`, one process). Do not commit the
 generated file upstream; paste it into the PR description instead.
 
-## 7. Publish (each step needs the user's go-ahead)
+## 8. Publish (each step needs the user's go-ahead)
 
 1. Push; wait for `CI` and `Palomar preflight` to pass (Palomar requires a passing preflight).
 2. Submit: in the browser at https://submit.palomar-registry.org/ (the user signs in), or
@@ -139,7 +173,9 @@ generated file upstream; paste it into the PR description instead.
    (prompts; `--yes` only after the user agreed to these exact values; `--dry-run` previews).
 3. `palomar-kit status --watch` polls at the protocol's pace (60 s while running, 300 s while
    awaiting review). Then `palomar-kit review`, show it to the user, fix requested changes
-   in a new commit if needed, and register only on their instruction.
+   in a new commit if needed, and register only on their instruction. `status`, `review`,
+   `register` and `withdraw` act on the latest saved submission, or on the one named by a
+   positional id (`palomar-kit status bd7au0f7wamg`) or `--id`.
 4. formal-conjectures PR: add
    `formal_proof using lean4 at "https://palomar-registry.org/entry.html?id=PALOMAR-…&version=1"`
    to the `@[category research solved, …]` attribute (the `formal_proof_palomar` linter
@@ -157,3 +193,5 @@ generated file upstream; paste it into the PR description instead.
 | `gh token has no gist scope` | `gh auth refresh -s gist`, or submit in the browser |
 | submit 429 / 503 | wait for the reported retry time; do not loop |
 | review 404 | the review or its digest is not recorded yet; poll later |
+| `decide` proof: Lean kernel memory explodes, comparator takes minutes | benchmark the three kernels at small size and extrapolate (section 6); never `native_decide` |
+| `a universe level named 'u' has already been declared` in a typeof file | upgrade to palomar-lean-kit ≥ 0.2.0, which declares each universe once |
