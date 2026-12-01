@@ -182,13 +182,22 @@ def cmd_submit(args) -> int:
             ui.note(f"  retry after {exc.retry_after} s")
         return 1
     ui.ok(f"submitted: {record['submission_id']} (token stored with mode 0600, never printed)")
-    print("Next:  palomar-kit status --watch   then   palomar-kit review")
+    print(f"Next:  palomar-kit status {record['submission_id']} --watch   "
+          f"then   palomar-kit review {record['submission_id']}")
     return 0
+
+
+def _submission_id(args) -> Optional[str]:
+    """The id given as `SUBMISSION_ID` or `--id` (they must agree); None means the latest."""
+    positional, option = getattr(args, "submission_id", None), getattr(args, "id", None)
+    if positional and option and positional != option:
+        raise ValueError(f"two different submission ids: {positional} and --id {option}")
+    return positional or option
 
 
 def _load(args) -> Optional[dict]:
     try:
-        return api.Store().load(getattr(args, "id", None))
+        return api.Store().load(_submission_id(args))
     except (FileNotFoundError, ValueError) as exc:
         ui.error(str(exc))
         return None
@@ -213,8 +222,8 @@ def cmd_status(args) -> int:
                 print(f"  {line}")
         status = payload.get("status")
         if not args.watch or status in api.SETTLED:
-            if status == "review-ready":
-                print("Read the review:  palomar-kit review")
+            if status == "review-ready" and not args.json:  # keep --json output parseable
+                print(f"Read the review:  palomar-kit review {record['submission_id']}")
             return 0
         wait = api.poll_interval(status)
         print(ui.dim(f"  next check in {wait} s (human pace, as the protocol asks; Ctrl-C to stop)"))
@@ -245,7 +254,7 @@ def cmd_review(args) -> int:
     if digest:
         print(f"review_sha256: {digest}")
         print("Only if you decide to publish this entry:  "
-              f"palomar-kit register --review-sha256 {digest}")
+              f"palomar-kit register {record['submission_id']} --review-sha256 {digest}")
     return 0
 
 
@@ -493,10 +502,16 @@ def build_parser() -> argparse.ArgumentParser:
     server_args(p)
     p.set_defaults(func=cmd_submit)
 
+    def id_args(q):
+        # `palomar-kit status bd7au0f7wamg` and `palomar-kit status --id bd7au0f7wamg` are the same.
+        q.add_argument("submission_id", nargs="?", metavar="SUBMISSION_ID",
+                       help="saved submission id (default: the latest)")
+        q.add_argument("--id", metavar="SUBMISSION_ID", help="same as the positional SUBMISSION_ID")
+
     for name, func, helptext in (("status", cmd_status, "show a saved submission's status"),
                                  ("review", cmd_review, "show the private review and its digest")):
         p = sub.add_parser(name, help=helptext)
-        p.add_argument("--id", help="submission id (default: the latest)")
+        id_args(p)
         if name == "status":
             p.add_argument("--watch", action="store_true", help="poll at the protocol's human pace")
             p.add_argument("--json", action="store_true")
@@ -504,7 +519,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.set_defaults(func=func)
 
     p = sub.add_parser("register", help="register after reading the review (permanent, explicit)")
-    p.add_argument("--id")
+    id_args(p)
     p.add_argument("--review-sha256", required=True)
     p.add_argument("--confirm", action="store_true",
                    help="skip the REGISTER prompt (only when the human explicitly asked to register)")
@@ -512,7 +527,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_register)
 
     p = sub.add_parser("withdraw", help="withdraw a saved submission")
-    p.add_argument("--id")
+    id_args(p)
     p.add_argument("--yes", action="store_true")
     server_args(p)
     p.set_defaults(func=cmd_withdraw)

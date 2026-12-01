@@ -127,6 +127,56 @@ class AfterSubmitTests(ToolTestCase):
         self.assertEqual(self.run_cli(["register", "--review-sha256", digest, "--confirm"])[0], 0)
         self.assertEqual(self.server.registered, [{"review_sha256": digest}])
 
+    def test_submission_id_parses_as_positional_or_option(self):
+        parser = cli.build_parser()
+        for command in ("status", "review", "withdraw"):
+            args = parser.parse_args([command, "bd7au0f7wamg"])
+            self.assertEqual((args.submission_id, args.id), ("bd7au0f7wamg", None))
+            args = parser.parse_args([command, "--id", "bd7au0f7wamg"])
+            self.assertEqual((args.submission_id, args.id), (None, "bd7au0f7wamg"))
+            args = parser.parse_args([command])
+            self.assertEqual((args.submission_id, args.id), (None, None))
+        args = parser.parse_args(["register", "bd7au0f7wamg", "--review-sha256", "ab" * 32])
+        self.assertEqual((args.submission_id, args.review_sha256), ("bd7au0f7wamg", "ab" * 32))
+        args = parser.parse_args(["status", "--watch", "bd7au0f7wamg", "--json"])
+        self.assertEqual((args.submission_id, args.watch, args.json), ("bd7au0f7wamg", True, True))
+
+    def test_positional_submission_id_selects_that_submission(self):
+        # sub-0002 is saved last, so it is the default; the positional id picks sub-0001.
+        api.Store().save({"submission_id": "sub-0002", "access_token": "tok-SECRET-123",
+                          "repository": "owner/other", "commit": "0" * 40})
+        code, out = self.run_cli(["status"])
+        self.assertEqual(code, 0)
+        self.assertIn("sub-0002 — owner/other@", out)
+        code, out = self.run_cli(["status", "sub-0001"])
+        self.assertEqual(code, 0)
+        self.assertIn("sub-0001 — owner/repo@", out)
+        code, out = self.run_cli(["status", "--json", "sub-0001"])
+        self.assertEqual((code, json.loads(out)["status"]), (0, "review-ready"))  # pure JSON
+        code, out = self.run_cli(["review", "sub-0001"])
+        self.assertEqual(code, 0)
+        self.assertIn("palomar-kit register sub-0001 --review-sha256 " + "ab" * 32, out)
+        self.assertIn("sha256", api.Store().load("sub-0001")["review_shown"])
+        self.assertNotIn("review_shown", api.Store().load("sub-0002"))
+        self.assertEqual(self.run_cli(["register", "sub-0001", "--review-sha256", "ab" * 32,
+                                       "--confirm"])[0], 0)
+        self.assertEqual(self.server.registered, [{"review_sha256": "ab" * 32}])
+        self.assertIn("registered_at", api.Store().load("sub-0001"))
+        self.assertEqual(self.run_cli(["withdraw", "sub-0001", "--yes"])[0], 0)
+        self.assertEqual(self.server.paths()[-1], ("POST", "/withdraw"))
+
+    def test_positional_and_option_ids_must_agree(self):
+        self.assertEqual(self.run_cli(["status", "sub-0001", "--id", "sub-0001"])[0], 0)
+        for argv in (["status", "sub-0001", "--id", "sub-9999"],
+                     ["withdraw", "sub-0001", "--id", "sub-9999", "--yes"],
+                     ["register", "sub-0001", "--id", "sub-9999", "--review-sha256", "ab" * 32,
+                      "--confirm"]):
+            self.assertEqual(self.run_cli(argv)[0], 2, argv)
+        self.assertEqual(self.run_cli(["review", "sub-9999"])[0], 2)    # no such saved submission
+        self.assertEqual(self.run_cli(["status", "../../etc"])[0], 2)   # not a valid id
+        self.assertNotIn(("POST", "/withdraw"), self.server.paths())
+        self.assertEqual(self.server.registered, [])
+
     def test_poll_intervals_and_submissions_listing(self):
         self.assertEqual(api.poll_interval("verifying"), 60)
         self.assertEqual(api.poll_interval("awaiting-review"), 300)
