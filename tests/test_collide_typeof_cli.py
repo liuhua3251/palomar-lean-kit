@@ -62,6 +62,121 @@ class TypeofTests(ToolTestCase):
         with self.assertRaises(ValueError):
             typeof.parse_pair("no-equals")
 
+    # -- concatenation repairs: duplicate `universe` names and scopes left open
+
+    def write_lib(self, files):
+        lib = self.tmp / "Lib"
+        lib.mkdir(exist_ok=True)
+        paths = []
+        for name, text in files:
+            (lib / name).write_text(text)
+            paths.append(lib / name)
+        return paths
+
+    @staticmethod
+    def active_universes(text):
+        """`universe` commands outside comments, as lists of names."""
+        return [line.split()[1:] for line in typeof.blank_comments(text).splitlines()
+                if line.strip().startswith("universe")]
+
+    def assert_valid_scopes(self, text):
+        """The output is balanced and a fixed point: a fresh pass drops nothing more."""
+        tracker = typeof.ScopeTracker()
+        self.assertEqual(tracker.feed(text), text)
+        self.assertEqual(tracker.depth, 0)
+
+    def test_top_level_universe_in_several_files(self):
+        # The erdos-623 bug: every file declares `universe u` at top level.
+        paths = self.write_lib([
+            ("A.lean", "import Mathlib.Logic.Basic\nuniverse u\nnamespace Lib\n"
+                       "def idA (α : Sort u) (a : α) : α := a\nend Lib\n"),
+            ("B.lean", "import Lib.A\nuniverse u v\nnamespace Lib\n"
+                       "def arrowB (α : Sort u) (β : Sort v) : Sort (imax u v) := α → β\nend Lib\n"),
+            ("C.lean", "import Lib.B\n/-- A docstring mentioning\nuniverse u\nend -/\nuniverse u -- again\n"
+                       "theorem Lib.c : True := trivial\n"),
+        ])
+        text = typeof.build_transfer(paths, ["Up.Mod"], [("Up.c", "Lib.c")], ["Lib"])
+        self.assertEqual(self.active_universes(text), [["u"], ["v"]])
+        self.assertIn("universe v /- palomar-kit typeof: duplicate `universe u` dropped -/", text)
+        self.assertIn("/- palomar-kit typeof: duplicate `universe u` dropped -/ -- again", text)
+        self.assertIn("universe u\nend -/", text)      # the docstring is untouched
+        self.assertIn("def arrowB (α : Sort u) (β : Sort v)", text)
+        self.assert_valid_scopes(text)
+
+    def test_module_files_with_universe_before_and_after_public_section(self):
+        # Module files: `@[expose] public section` becomes a per-file `section`, closed at the
+        # end of the file; a `universe` before it is at top level and must be declared once.
+        header = "module\n\npublic import Mathlib.Logic.Basic\n"
+        paths = self.write_lib([
+            ("Pointing.lean", header + "universe u\n\n@[expose] public section\n\nopen Set\n\n"
+                              "namespace SetMapping\ntheorem p : True := trivial\nend SetMapping\n"),
+            ("Encoding.lean", "module\n\npublic import Lib.Pointing\n\n@[expose] public section\n\n"
+                              "universe u\n\nnamespace SetMapping\ntheorem e : True := trivial\n"
+                              "end SetMapping\n"),
+            ("Main.lean", "module\n\npublic import Lib.Encoding\nuniverse u\n@[expose] public section\n"
+                          "namespace SetMapping\ntheorem m : True := trivial\nend SetMapping\n"),
+        ])
+        text = typeof.build_transfer(paths, ["Up.Mod"], [("Up.m", "SetMapping.m")], ["Lib"])
+        self.assertEqual(self.active_universes(text), [["u"]])
+        self.assertEqual(text.count("duplicate `universe u` dropped"), 2)
+        self.assertEqual(text.count("\nsection\n"), 3)
+        self.assertEqual(text.count("-- end of file: close the scopes it left open\nend\n"), 3)
+        self.assert_valid_scopes(text)
+
+    def test_universe_inside_closed_namespaces_is_kept(self):
+        # The layout erdos-623 actually uses: each `universe u` lives in `namespace … end`.
+        body = "module\npublic import Mathlib.Logic.Basic\n@[expose] public section\nnamespace SetMapping\n" \
+               "universe u\ntheorem {n} : True := trivial\nend SetMapping\n"
+        paths = self.write_lib([(f"{n}.lean", body.replace("{n}", n.lower())) for n in ("P", "E", "M")])
+        text = typeof.build_transfer(paths, ["Up"], [("Up.m", "SetMapping.m")], ["Lib"])
+        self.assertEqual(self.active_universes(text), [["u"], ["u"], ["u"]])
+        self.assertNotIn("dropped", text)
+        self.assert_valid_scopes(text)
+
+    def test_nested_and_scoped_duplicates(self):
+        paths = self.write_lib([
+            ("A.lean", "universe u\ntheorem Lib.a : True := trivial\n"),
+            ("B.lean", "namespace X\nuniverse u w\ntheorem b : True := trivial\nend X\n"
+                       "universe u in\ntheorem Lib.b2 (α : Sort u) : α → α := id\n"
+                       "universe z in\ntheorem Lib.b3 (α : Sort z) : α → α := id\n"),
+        ])
+        text = typeof.build_transfer(paths, ["Up"], [("Up.a", "Lib.a")], ["Lib"])
+        self.assertIn("universe w /- palomar-kit typeof: duplicate `universe u` dropped -/", text)
+        self.assertIn("/- palomar-kit typeof: duplicate `universe u` dropped -/\n"
+                      "theorem Lib.b2 (α : Sort u)", text)
+        self.assertIn("universe z in\ntheorem Lib.b3", text)
+        self.assertEqual(self.active_universes(text), [["u"], ["w"], ["z", "in"]])
+        self.assert_valid_scopes(text)
+
+    def test_scopes_left_open_are_closed_per_file(self):
+        paths = self.write_lib([
+            ("A.lean", "noncomputable section\nnamespace Foo.Bar\nuniverse u\ndef a : Nat := 1\n"),
+            ("B.lean", "universe u\ndef Lib.b : Nat := Foo.Bar.a\n"),
+        ])
+        text = typeof.build_transfer(paths, ["Up"], [("Up.b", "Lib.b")], ["Lib"])
+        self.assertIn("def a : Nat := 1\n-- end of file: close the scopes it left open\n"
+                      "end Bar\nend Foo\nend\n", text)
+        self.assertEqual(self.active_universes(text), [["u"], ["u"]])  # B is back at top level
+        self.assert_valid_scopes(text)
+
+    def test_blank_comments(self):
+        source = ('/- outer /- nested -/ still\nend -/ x -- end\n'
+                  's := "a /- not a comment" ++ "q\\"" \nc := \'"\' ++ h\'\n/-- doc\nuniverse u -/\n')
+        blanked = typeof.blank_comments(source)
+        self.assertEqual(len(blanked), len(source))
+        self.assertEqual([len(l) for l in blanked.split("\n")], [len(l) for l in source.split("\n")])
+        self.assertEqual(blanked.split(), ["x", "s", ":=", "++", "c", ":=", "++", "h'"])
+
+    def test_cli_typeof_writes_one_universe(self):
+        paths = self.write_lib([("A.lean", "universe u\ntheorem Lib.a : True := trivial\n"),
+                                ("B.lean", "universe u\ntheorem Lib.b : True := trivial\n")])
+        out = self.tmp / "T.lean"
+        with redirect_stdout(io.StringIO()):
+            code = cli.main(["typeof", "--lib", str(paths[0]), "--lib", str(paths[1]),
+                             "--upstream-import", "Up.Mod", "--pair", "Up.b=Lib.b", "-o", str(out)])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.active_universes(out.read_text()), [["u"]])
+
     def test_term_expansion_and_normalization(self):
         self.assertEqual(collide.expand_terms(["erdos_611"]),
                          ["erdos_611", "ErdosProblems/611", "Erdős Problem 611"])
