@@ -73,6 +73,14 @@ Interpretation:
   `def H2`, and `proofs/<Decl>.R1….H1.lean`). A proved leaf covers its `H`, so read the
   definitions along the tree, and date the files with
   `gh api 'repos/lefttosolve2/open-math-agents/commits?path=<file>'`.
+- A public proof for a sequence *defined by a recurrence or a generating function* overlaps with a
+  proof for the objects that the sequence counts, although the statements differ (OEIS A080795:
+  two such proofs). Tell the user, say in the metadata what each one defines and proves, with
+  commit and date, and whether you read it. Search code for the OEIS numbers and for the
+  mathematical name; aggregators are not the only place.
+- Record what is still listed as open, with the date on which you looked ("as of December 2026,
+  listed as conjectured in OEIS A080795"), and do not turn that into a priority claim.
+- Choose a library namespace that no earlier public development of the same result uses.
 
 ## 3. Scaffold
 
@@ -106,6 +114,30 @@ a `formalization.yaml` v0.4 template (every `TEMPLATE:` value must be replaced),
   `simp only [h, ↓reduceIte]` (`↓reduceDIte` for `dite`), or prove one unfolding lemma such as
   `a_of_ne_zero : n ≠ 0 → a n = …` and rewrite with it. `Even 0` is `Even.zero` (there is no
   `even_zero`).
+- **Counting sequences: define them by the objects.** `a n := {t : T n | P t}.ncard` is a faithful
+  definition; a recurrence or a generating function is a theorem. Write the objects as an
+  explicit `Finset` by recursion on a fuel argument `k` (structural recursion evaluates in the
+  kernel, well-founded recursion does not), prove `t ∈ objects k s ↔ P t` for `#s ≤ k`, and get
+  the first terms with `rw [a_eq_card]; decide +kernel`, from the definition and without the
+  recurrence (OEIS A080795: 128 trees in 2.9 s of kernel time, 32 ordered partitions in 0.2 s). The
+  explicit set also gives the recurrence, through `Finset.card_biUnion` and
+  `Finset.sum_powerset_apply_card`.
+- **Two copies of a structural recursion are not unified by default.** Smart unfolding does not
+  unfold a structural recursion on a variable, so `Solution.a` and `Library.a` with equal bodies
+  do not match when `a` uses one. Prove the equality once and transport along it:
+
+  ```lean
+  set_option smartUnfolding false in
+  theorem a_eq : a = Library.a := rfl
+
+  theorem main (n : ℕ) : a (2 * n) = 2 ^ n * b (2 * n) := a_eq ▸ Library.main n
+  ```
+
+- **Upstream files:** besides `CONTRIBUTING.md`, read the `README.md` of the directory.
+  `FormalConjectures/OEIS/README.md` asks for a title after the OEIS entry, no `A123456:` prefix
+  in the docstring of `def a`, the conjecture quoted verbatim, and term theorems named `a_0`,
+  `a_1`, …. Generate the Challenge and the upstream file from one source of definitions and
+  statements, so that the shared text stays identical.
 - Prototype with a scratch file that imports only the Mathlib modules you need and
   `lake env lean -DElab.async=false File.lean` (seconds). `import Mathlib` costs minutes
   and gigabytes on a small machine.
@@ -196,6 +228,19 @@ axioms only; to see warnings, run `lake env lean` on the generated file yourself
 one: the style lint for the missing module docstring of the generated file, because the
 libraries' module docstrings are turned into plain comments.
 
+If a definition uses a structural recursion, `@Local` does not have the type `type_of% @Upstream`
+up to the default unfolding. Add a last `--lib Bridge.lean` (it is concatenated after the upstream
+import, so it may name upstream declarations) and pair with its theorems, for example
+`--pair 'OeisA80795.conjecture=Bridge.conjecture'`:
+
+```lean
+namespace Bridge
+set_option smartUnfolding false in
+theorem a_eq : OeisA80795.a = StephanMinimax.a := rfl
+theorem conjecture : type_of% @OeisA80795.conjecture := fun n ↦ a_eq ▸ StephanMinimax.a_two_mul n
+end Bridge
+```
+
 ## 8. Publish (each step needs the user's go-ahead)
 
 1. Push; wait for `CI` and `Palomar preflight` to pass (Palomar requires a passing preflight).
@@ -225,6 +270,8 @@ libraries' module docstrings are turned into plain comments.
 | submit 429 / 503 | wait for the reported retry time; do not loop |
 | review 404 | the review or its digest is not recorded yet; poll later |
 | `decide` proof: Lean kernel memory explodes, comparator takes minutes | benchmark the three kernels at small size and extrapolate (section 6); never `native_decide` |
+| type mismatch between two definitions with equal bodies (Solution, or `typeof --run`) | a structural recursion under the definition; prove `a = Library.a` by `rfl` with `smartUnfolding` off (sections 4 and 7) |
+| Palomar preflight rejects `request_id` | it must be exactly 12 lowercase letters or digits (`preflight795`) |
 | `a universe level named 'u' has already been declared` in a typeof file | upgrade to palomar-lean-kit ≥ 0.2.0, which declares each universe once |
 | `omega could not prove the goal` after reading a `decide` instance back with `simp only` | a guard became `¬True`; keep its hypothesis out of the simp set and give it to `omega` |
 | a Lean step takes many times its CPU time (compare `ps -o time,etime`) | the machine is swapping or went to sleep: close large applications, keep the machine awake, and run nothing else |
