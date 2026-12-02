@@ -81,6 +81,12 @@ Interpretation:
 - Record what is still listed as open, with the date on which you looked ("as of December 2026,
   listed as conjectured in OEIS A080795"), and do not turn that into a priority claim.
 - Choose a library namespace that no earlier public development of the same result uses.
+- Check the data in an issue against the OEIS entry and against your own enumeration before you
+  plan a proof: the issue for OEIS A091468 (#1474) quoted the diagonal `1, 4, 13, 50, 187`, while the
+  entry and the objects give `1, 4, 10, 28, 76, 238`; say so in the PR. Also read the entry's
+  current history: a formula still called a conjecture in the paper may since have been marked
+  "proved" in the OEIS (A091468, August 2026), which makes the statement `research solved` and
+  the earlier proof an `independently-proves` source.
 
 ## 3. Scaffold
 
@@ -122,6 +128,13 @@ a `formalization.yaml` v0.4 template (every `TEMPLATE:` value must be replaced),
   recurrence (OEIS A080795: 128 trees in 2.9 s of kernel time, 32 ordered partitions in 0.2 s). The
   explicit set also gives the recurrence, through `Finset.card_biUnion` and
   `Finset.sum_powerset_apply_card`.
+- **Unlabeled objects: count a quotient, and prove the other description.** For objects up to
+  rotation, `Cycle α` (lists up to rotation) with `Set.ncard` is a faithful and computable
+  definition; the explicit set is `(objects.map (↑)).toFinset`, which `decide +kernel` evaluates
+  (OEIS A091468: 4374 lists of tentacles for `n = 4`). If the literature defines the objects as
+  isomorphism classes of labeled structures (functional digraphs), state that as a second
+  definition, `Nat.card (Quot Isomorphic)`, and prove that both give the same numbers, so that the
+  choice of encoding is itself checked.
 - **Two copies of a structural recursion are not unified by default.** Smart unfolding does not
   unfold a structural recursion on a variable, so `Solution.a` and `Library.a` with equal bodies
   do not match when `a` uses one. Prove the equality once and transport along it:

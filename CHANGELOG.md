@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- README: the showcase adds oeis-a000224-ordowski (OEIS A000224) and oeis-a080795-minimax-trees
-  (OEIS A080795), five repositories in all.
+- README: the showcase adds oeis-a000224-ordowski (OEIS A000224), oeis-a080795-minimax-trees
+  (OEIS A080795) and oeis-a091468-alternating-octopi (OEIS A091468), six repositories in all.
 - Agent skill: Lean v4.36 deprecates `if_pos`, `if_neg`, `dif_pos` and `dif_neg`, and how to write
   library code that compiles without warnings on both v4.33 and v4.36; three-kernel timings of
   a kernel search before and after pruning it by cofactor enumeration (OEIS A000224); overlapping
@@ -14,6 +14,9 @@
   a structural recursion, in `Solution.lean` and in a `typeof` file; proofs for sequences given by
   formulas in the prior-work check; the conventions of `FormalConjectures/OEIS/README.md`; the
   length of the preflight `request_id`.
+- Agent skill: check an issue's data against the OEIS entry and its current history (OEIS A091468);
+  unlabeled objects as a `Cycle` quotient counted with `Set.ncard`, with a second definition by
+  isomorphism classes proved equivalent.
 
 ## 0.2.0 (2026-12-01)
 
