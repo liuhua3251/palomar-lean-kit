@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- README: the showcase adds oeis-a000224-ordowski (OEIS A000224, four repositories in all).
+- Agent skill: Lean v4.36 deprecates `if_pos`, `if_neg`, `dif_pos` and `dif_neg`, and how to write
+  library code that compiles without warnings on both v4.33 and v4.36; three-kernel timings of
+  a kernel search before and after pruning it by cofactor enumeration (OEIS A000224); overlapping
+  open PRs and open-math-agents reduction trees in the prior-work check; the one expected
+  warning of a generated `typeof` file.
+
 ## 0.2.0 (2026-12-01)
 
 - `typeof`: concatenated library files keep their module boundaries. A `universe` name that is

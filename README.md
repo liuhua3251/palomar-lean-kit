@@ -41,9 +41,9 @@ Then `cd ../my-proof && palomar-kit check --full` (add `--no-sandbox` on macOS).
 
 ## Showcase
 
-Three Erdős problems have been formalized end to end with this workflow, all on an 8 GB Apple
-Silicon Mac. Each repository proves `research solved` statements of formal-conjectures verbatim
-(same names, types and definitions). Apart from the statement of record `Challenge.lean`, whose
+Four repositories (three Erdős problems and OEIS A000224) have been formalized end to end with
+this workflow, all on an 8 GB Apple Silicon Mac. Each repository proves statements of
+formal-conjectures verbatim (same names, types and definitions). Apart from the statement of record `Challenge.lean`, whose
 `sorry` placeholders Palomar requires, there is no `sorry` and no `native_decide`, and the proofs
 use only the axioms `propext`, `Classical.choice` and `Quot.sound`:
 
@@ -52,6 +52,7 @@ use only the axioms `propext`, `Classical.choice` and `Quot.sound`:
 | [liuhua3251/erdos-611-clique-transversal](https://github.com/liuhua3251/erdos-611-clique-transversal) | Graph theory: the Bollobás–Erdős clique-transversal threshold $n + 3 - 2\sqrt n$ and the extremal graph (complement of the corona of $K_m$) showing it is sharp | `Erdos611.erdos_611.variants.bollobas_erdos`<br>`Erdos611.erdos_611.variants.bollobas_erdos_sharp` | 7 modules, 890 lines |
 | [liuhua3251/erdos-531-folkman-lower-bound](https://github.com/liuhua3251/erdos-531-folkman-lower-bound) | Ramsey theory / additive combinatorics: Folkman's theorem and the Erdős–Spencer lower bound $F(k) \ge 2^{c k^2/\log k}$ (with $c = 1/100$) | `Erdos531.erdos_531.variants.folkman`<br>`Erdos531.erdos_531.variants.erdos_spencer` | 9 modules, 1,054 lines |
 | [liuhua3251/erdos-623-erdos-hajnal](https://github.com/liuhua3251/erdos-623-erdos-hajnal) | Set theory: the Erdős–Hajnal set-mapping theorem — for $\aleph_0 \le \lvert X\rvert < \aleph_\omega$ some $f$ on finite subsets has $f(A) \notin A$ and no infinite independent set | `Erdos623.erdos_623.variants.lt_aleph_omega` | 6 modules, 548 lines |
+| [liuhua3251/oeis-a000224-ordowski](https://github.com/liuhua3251/oeis-a000224-ordowski) | Number theory: closed forms for the number $a(n)$ of squares mod $n$ at prime powers, and Ordowski's conjecture ($n^2 \equiv 1 \pmod{a(n)(a(n)-1)}$ exactly for odd primes) for even $n$, prime powers and products of two distinct primes; the last case ends with a `decide +kernel` search over 1,860 pairs | `OeisA224.a_prime`, `OeisA224.a_prime_pow`, `OeisA224.a_two_pow`<br>`OeisA224.conjecture.variants.odd_prime`, `….even`, `….prime_pow`, `….prime_mul_prime` | 6 modules, 833 lines |
 
 Line counts are `wc -l` over every tracked `.lean` file:
 
@@ -60,16 +61,17 @@ Line counts are `wc -l` over every tracked `.lean` file:
 | erdos-611 | 106 / 79 | `Erdos611` 31: `Defs` 60, `Exchange` 292, `Threshold` 117, `Sharp` 205 | `CliqueTransversal.bollobas_erdos`, `CliqueTransversal.bollobas_erdos_sharp` |
 | erdos-531 | 89 / 65 | `Erdos531Folkman` 35: `Defs` 49, `Folkman` 218, `SubsetSums` 162, `Counting` 205, `Arithmetic` 176, `LowerBound` 55 | `Folkman.folkman`, `Folkman.erdos_spencer` |
 | erdos-623 | 61 / 56 | `Erdos623ErdosHajnal` 32: `Pointing` 156, `Encoding` 183, `Main` 60 | `SetMapping.lt_aleph_omega` |
+| oeis-a000224 | 92 / 85 | `OeisA224Ordowski` 31: `Basic` 90, `PrimePow` 336, `Ordowski` 199 | `SquaresMod.a_prime`, `SquaresMod.a_prime_pow`, `SquaresMod.a_two_pow`, `SquaresMod.ordowski_odd_prime`, `SquaresMod.ordowski_even`, `SquaresMod.ordowski_prime_pow`, `SquaresMod.ordowski_prime_mul_prime` |
 
 What the kit reported on these repositories (Lean/Mathlib v4.36.0 for the Palomar checks):
 
-| Step | erdos-611 | erdos-531 | erdos-623 |
-|---|---|---|---|
-| Prior-work check | `collide erdos_611`: formal-conjectures #6816 (statement only) and two unregistered aggregator proofs, flagged and recorded as `independent` | a lean-genius proof of Folkman's theorem for a variant definition (Erdős–Spencer not proved), found after the proof was written; recorded as `independent` | no earlier formal proof (one aggregator only states the theorem as an axiom) |
-| `init` | `--mathlib-from`: 7.3 GB Mathlib build reused by APFS clone in **21.8 s**, free disk space unchanged | scaffolded with `init` | scaffolded with `init` |
-| `check --full --no-sandbox` | **11/11** in 204 s: `--wfail` build of 7 modules, `pp.all` identity of 5 definitions and 2 theorem types | **11/11**: build of 9 modules, `pp.all` identity of 3 definitions and 2 theorem types | **11/11**: build of 6 modules, `pp.all` identity of the theorem type; one `lake comparator` run 33–37 s, peak about 1.6 GB |
-| `lake comparator` kernels | Lean, NanoDa, con-ron | Lean, NanoDa, con-ron | Lean, NanoDa, con-ron |
-| `typeof --run` in formal-conjectures (v4.33.1) | both statements on `main` | both statements of PR [#8743](https://github.com/google-deepmind/formal-conjectures/pull/8743) | the statement of PR [#8764](https://github.com/google-deepmind/formal-conjectures/pull/8764) |
+| Step | erdos-611 | erdos-531 | erdos-623 | oeis-a000224 |
+|---|---|---|---|---|
+| Prior-work check | `collide erdos_611`: formal-conjectures #6816 (statement only) and two unregistered aggregator proofs, flagged and recorded as `independent` | a lean-genius proof of Folkman's theorem for a variant definition (Erdős–Spencer not proved), found after the proof was written; recorded as `independent` | no earlier formal proof (one aggregator only states the theorem as an axiom) | `collide OeisA224 A000224 Ordowski`: open formal-conjectures #8773 (two of the cases proved in-repo, the two-prime-factor case stated with an informal proof) and sorry-free proofs of all four cases in an open-math-agents reduction tree, flagged and recorded as `independent` |
+| `init` | `--mathlib-from`: 7.3 GB Mathlib build reused by APFS clone in **21.8 s**, free disk space unchanged | scaffolded with `init` | scaffolded with `init` | `--mathlib-from`: APFS clone in 24 s |
+| `check --full --no-sandbox` | **11/11** in 204 s: `--wfail` build of 7 modules, `pp.all` identity of 5 definitions and 2 theorem types | **11/11**: build of 9 modules, `pp.all` identity of 3 definitions and 2 theorem types | **11/11**: build of 6 modules, `pp.all` identity of the theorem type; one `lake comparator` run 33–37 s, peak about 1.6 GB | **11/11**: build of 6 modules, `pp.all` identity of 1 definition and 7 theorem types; one `lake comparator` run 45–50 s, peak about 1.5 GB (kernel search timed before and after pruning, see the agent skill) |
+| `lake comparator` kernels | Lean, NanoDa, con-ron | Lean, NanoDa, con-ron | Lean, NanoDa, con-ron | Lean, NanoDa, con-ron |
+| `typeof --run` in formal-conjectures (v4.33.1) | both statements on `main` | both statements of PR [#8743](https://github.com/google-deepmind/formal-conjectures/pull/8743) | the statement of PR [#8764](https://github.com/google-deepmind/formal-conjectures/pull/8764) | all seven statements of branch `oeis-224`; the library compiles there without warnings |
 
 Every `#print axioms` above is `[propext, Classical.choice, Quot.sound]`. The erdos-623 library
 declares `universe u` in three files; since 0.2.0, `typeof` keeps such files valid when
@@ -167,12 +169,13 @@ of an AI coding agent (Claude Code).
 - **Agent Skill**：`skills/palomar-lean/SKILL.md` 可直接放进 `~/.claude/skills/`，教 Agent 按上面的流程做事，并遵守“上游操作先问人”的规矩。其中记录了 Williamson 35 可行性测试的教训：禁用 `native_decide` 时，内核算术很慢（con-ron 约每秒 4×10⁴ 次 `Nat` 运算，17 万次求值就让 Lean 内核超过 3.4 GB 开始换页），所以大规模枚举之前必须先做小规模的三内核（Lean、NanoDa、con-ron）基准测试再外推。
 ### 真实案例
 
-下面三个仓库都是用这套流程在 8GB 内存的 Apple Silicon Mac 上完成的。每个仓库都逐字证明 formal-conjectures 中的 `research solved` 命题；除 Palomar 要求留 `sorry` 占位的命题文件 `Challenge.lean` 外零 `sorry`、不用 `native_decide`，只依赖 `propext`、`Classical.choice`、`Quot.sound` 三条标准公理；`check --full` 均 11 项全过（`lake comparator` 由 Lean、NanoDa、con-ron 三个内核复核），`typeof` 在 formal-conjectures（v4.33.1）里都证通。
+下面四个仓库（三个 Erdős 问题和 OEIS A000224）都是用这套流程在 8GB 内存的 Apple Silicon Mac 上完成的。每个仓库都逐字证明 formal-conjectures 中的命题；除 Palomar 要求留 `sorry` 占位的命题文件 `Challenge.lean` 外零 `sorry`、不用 `native_decide`，只依赖 `propext`、`Classical.choice`、`Quot.sound` 三条标准公理；`check --full` 均 11 项全过（`lake comparator` 由 Lean、NanoDa、con-ron 三个内核复核），`typeof` 在 formal-conjectures（v4.33.1）里都证通。
 
 | 仓库 | 数学内容 | 证明的命题（`Challenge.lean`） | Lean 代码 |
 |---|---|---|---|
 | [liuhua3251/erdos-611-clique-transversal](https://github.com/liuhua3251/erdos-611-clique-transversal) | 图论：Bollobás–Erdős 团横截阈值 $n+3-2\sqrt n$，以及说明阈值不可降低的极值图（$K_m$ 冠图的补图） | `Erdos611.erdos_611.variants.bollobas_erdos`<br>`Erdos611.erdos_611.variants.bollobas_erdos_sharp` | 7 个模块，890 行（Challenge 106、Solution 79） |
 | [liuhua3251/erdos-531-folkman-lower-bound](https://github.com/liuhua3251/erdos-531-folkman-lower-bound) | Ramsey 理论 / 加性组合：Folkman 定理与 Erdős–Spencer 下界 $F(k)\ge 2^{ck^2/\log k}$（取 $c=1/100$） | `Erdos531.erdos_531.variants.folkman`<br>`Erdos531.erdos_531.variants.erdos_spencer` | 9 个模块，1054 行（Challenge 89、Solution 65） |
 | [liuhua3251/erdos-623-erdos-hajnal](https://github.com/liuhua3251/erdos-623-erdos-hajnal) | 集合论：$\aleph_0\le\lvert X\rvert<\aleph_\omega$ 上的 Erdős–Hajnal 集合映射定理 | `Erdos623.erdos_623.variants.lt_aleph_omega` | 6 个模块，548 行（Challenge 61、Solution 56） |
+| [liuhua3251/oeis-a000224-ordowski](https://github.com/liuhua3251/oeis-a000224-ordowski) | 数论：模 $n$ 平方剩余个数 $a(n)$ 在素数幂处的闭式公式，以及 Ordowski 猜想（$n^2\equiv 1 \pmod{a(n)(a(n)-1)}$ 当且仅当 $n$ 为奇素数）在 $n$ 为偶数、素数幂、两个不同素数之积时成立；最后一种情形以 `decide +kernel` 检验 1860 对收尾 | `OeisA224.a_prime` 等三条闭式<br>`OeisA224.conjecture.variants` 下 `odd_prime`、`even`、`prime_pow`、`prime_mul_prime` | 6 个模块，833 行（Challenge 92、Solution 85） |
 
-实测数据：erdos-611 的 `init --mathlib-from` 用 APFS 克隆 7.3GB Mathlib 只花 21.8 秒，`check --full` 用时 204 秒；erdos-623 单次 `lake comparator` 33–37 秒，峰值内存约 1.6GB。三个库里 `Solution` 调用的定理分别是 `CliqueTransversal.bollobas_erdos(_sharp)`、`Folkman.folkman` / `Folkman.erdos_spencer`、`SetMapping.lt_aleph_omega`；对应的上游命题分别在 formal-conjectures 的 `main`、PR #8743 和 PR #8764。
+实测数据：erdos-611 的 `init --mathlib-from` 用 APFS 克隆 7.3GB Mathlib 只花 21.8 秒，`check --full` 用时 204 秒；erdos-623 单次 `lake comparator` 33–37 秒，峰值内存约 1.6GB。三个库里 `Solution` 调用的定理分别是 `CliqueTransversal.bollobas_erdos(_sharp)`、`Folkman.folkman` / `Folkman.erdos_spencer`、`SetMapping.lt_aleph_omega`；对应的上游命题分别在 formal-conjectures 的 `main`、PR #8743 和 PR #8764。oeis-a000224 的七条命题来自 `oeis-224` 分支；其中 pq 情形的内核搜索先做了三内核计时：原先 30752 对的写法在 con-ron 下单跑 comparator 25.7 秒，改成按余因子枚举的 1860 对后降到 17.6 秒（约 12 秒是导出开销），Lean 和 NanoDa 也都更快。

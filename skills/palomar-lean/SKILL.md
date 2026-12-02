@@ -66,6 +66,13 @@ Interpretation:
 - Registered on Palomar, or an open/merged `formal_proof` PR → choose another target.
 - Only an unregistered aggregator proof → tell the user. It is their decision whether that
   counts as a collision; if they proceed, record it as `relationship: independent`.
+- An open PR that proves some of the same cases in formal-conjectures, or states them with an
+  informal proof, is not a `formal_proof` link but still overlaps: tell the user, record it as
+  `independent`, and name it in your own PR description with an offer to rebase.
+- open-math-agents also keeps reduction trees (`reductions/<Decl>.R1….lean` with `def H1`,
+  `def H2`, and `proofs/<Decl>.R1….H1.lean`). A proved leaf covers its `H`, so read the
+  definitions along the tree, and date the files with
+  `gh api 'repos/lefttosolve2/open-math-agents/commits?path=<file>'`.
 
 ## 3. Scaffold
 
@@ -93,7 +100,12 @@ a `formalization.yaml` v0.4 template (every `TEMPLATE:` value must be replaced),
 - Keep proofs version-robust: prefer imports that exist in both the Palomar toolchain and
   the upstream one (e.g. `Mathlib.Analysis.Real.Sqrt` gives `ℝ` and `√` on v4.33–v4.36,
   while `Mathlib.Data.Real.Basic` is deprecated on v4.36), and avoid tactics deprecated in
-  one of them (`push_neg` warns on v4.36; write the contrapositive by hand).
+  one of them (`push_neg` warns on v4.36; write the contrapositive by hand). v4.36 also
+  deprecates `if_pos`, `if_neg`, `dif_pos`, `dif_neg` and `ite_cond_eq_true/false`, and their
+  replacements (`ite_eq_left`, `ite_eq_right`, …) do not exist on v4.33: write
+  `simp only [h, ↓reduceIte]` (`↓reduceDIte` for `dite`), or prove one unfolding lemma such as
+  `a_of_ne_zero : n ≠ 0 → a n = …` and rewrite with it. `Even 0` is `Even.zero` (there is no
+  `even_zero`).
 - Prototype with a scratch file that imports only the Mathlib modules you need and
   `lake env lean -DElab.async=false File.lean` (seconds). `import Mathlib` costs minutes
   and gigabytes on a small machine.
@@ -143,6 +155,22 @@ At 170,000 evaluations the Lean kernel grew past 3.4 GB and started swapping. Ev
 symmetry and compression the search needs millions of pair checks, so the target was dropped
 after the benchmark, before any large run.
 
+Measured for OEIS A000224 (`OeisA224.conjecture.variants.prime_mul_prime`, same machine): a search
+written as `(List.range 32).all fun u ↦ (List.range 961).all fun v ↦ …` (30,752 pairs) took
+2.5 s to elaborate, and a standalone `lake comparator` run took 14.1 s with the Lean kernel only,
+14.2 s with NanoDa and 25.7 s with con-ron (about 12 s of each run is export and loading).
+Enumerating the divisors `v > u` of `4u(u − 1)` through their cofactors
+`w = 4u(u − 1)/v < 4(u − 1)` left 1,860 pairs: 0.9 s, 12.4 s, 12.9 s and 17.6 s. Lessons:
+
+- State the search as nested `List.range … |>.all` and prove it with `decide +kernel`; the same
+  search phrased as `∀ u < 32, ∀ v < 961, …` did not finish in 9 minutes.
+- Shrink the range with the arithmetic first: a divisibility `v ∣ c` is cheapest as a loop over
+  cofactors below a bound, not as a scan over `v`.
+- To read one instance back, `simp only [List.all_eq_true, List.mem_range]` and then
+  `Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne`. Keep a hypothesis that would rewrite a
+  guard to `¬True` out of that simp set and leave it to `omega`, which ignores any hypothesis
+  containing `True`.
+
 ## 7. type_of% transfer to formal-conjectures
 
 The Palomar repository and formal-conjectures pin different Lean versions, so the library
@@ -163,7 +191,10 @@ generated file needs no hand edits. Each pair becomes
 `theorem transfer_i : type_of% @Upstream := @Local`, and `#print axioms` must show only
 `propext`, `Classical.choice`, `Quot.sound`. Build the upstream module first
 (`lake build 'FormalConjectures.ErdosProblems.«611»'`, one process). Do not commit the
-generated file upstream; paste it into the PR description instead.
+generated file upstream; paste it into the PR description instead. `--run` reports errors and
+axioms only; to see warnings, run `lake env lean` on the generated file yourself. Expect exactly
+one: the style lint for the missing module docstring of the generated file, because the
+libraries' module docstrings are turned into plain comments.
 
 ## 8. Publish (each step needs the user's go-ahead)
 
@@ -195,3 +226,5 @@ generated file upstream; paste it into the PR description instead.
 | review 404 | the review or its digest is not recorded yet; poll later |
 | `decide` proof: Lean kernel memory explodes, comparator takes minutes | benchmark the three kernels at small size and extrapolate (section 6); never `native_decide` |
 | `a universe level named 'u' has already been declared` in a typeof file | upgrade to palomar-lean-kit ≥ 0.2.0, which declares each universe once |
+| `omega could not prove the goal` after reading a `decide` instance back with `simp only` | a guard became `¬True`; keep its hypothesis out of the simp set and give it to `omega` |
+| a Lean step takes many times its CPU time (compare `ps -o time,etime`) | the machine is swapping or went to sleep: close large applications, keep the machine awake, and run nothing else |
