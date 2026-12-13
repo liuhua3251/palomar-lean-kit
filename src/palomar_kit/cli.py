@@ -203,7 +203,70 @@ def _load(args) -> Optional[dict]:
         return None
 
 
+def _local_submission_state(record: dict) -> str:
+    if record.get("registered_at"):
+        return "registered"
+    if record.get("review_shown"):
+        return "review-shown"
+    return "saved"
+
+
+def _cmd_status_all(args) -> int:
+    records = api.Store().all()
+    client = _client(args) if args.live else None
+    entries = []
+    had_error = False
+    for record in records:
+        entry = api.redact(record)
+        if client is not None:
+            token = record.get("access_token")
+            if not token:
+                entry["live_error"] = "missing access_token"
+                had_error = True
+            else:
+                try:
+                    entry["live"] = client.submission(token)
+                except api.PalomarError as exc:
+                    entry["live_error"] = str(exc)
+                    had_error = True
+        entries.append(entry)
+    if args.json:
+        print(json.dumps(entries, indent=2, ensure_ascii=False))
+        return 1 if had_error else 0
+    if not entries:
+        print("no saved submissions")
+        return 0
+    ui.heading(f"Saved submissions ({len(entries)})")
+    for entry in entries:
+        sid = entry.get("submission_id", "?")
+        repo = entry.get("repository", "?")
+        commit = (entry.get("commit") or "")[:12]
+        if "live" in entry:
+            live = entry["live"]
+            status_text = str(live.get("status") or "unknown")
+            extra = f"  {live['registered_url']}" if live.get("registered_url") else ""
+        elif "live_error" in entry:
+            status_text = f"error: {entry['live_error']}"
+            extra = ""
+        else:
+            status_text = _local_submission_state(entry)
+            extra = ""
+        print(f"  {sid}  {repo}@{commit}  [{status_text}]{extra}")
+    return 1 if had_error else 0
+
+
 def cmd_status(args) -> int:
+    if getattr(args, "live", False) and not getattr(args, "all", False):
+        ui.error("--live requires --all")
+        return 2
+    if getattr(args, "all", False):
+        if args.submission_id or args.id:
+            ui.error("--all cannot be combined with a submission id")
+            return 2
+        if args.watch:
+            ui.error("--all cannot be combined with --watch")
+            return 2
+        return _cmd_status_all(args)
     record = _load(args)
     if record is None:
         return 2
@@ -513,6 +576,9 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=helptext)
         id_args(p)
         if name == "status":
+            p.add_argument("--all", action="store_true", help="summarize all saved submissions")
+            p.add_argument("--live", action="store_true",
+                           help="with --all, query Palomar for each submission's live status")
             p.add_argument("--watch", action="store_true", help="poll at the protocol's human pace")
             p.add_argument("--json", action="store_true")
         server_args(p)

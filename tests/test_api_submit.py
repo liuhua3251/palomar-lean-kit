@@ -1,10 +1,15 @@
+import http.client
 import io
 import json
 import os
+import ssl
 import stat
 import unittest
+import urllib.error
 from contextlib import redirect_stdout
+from email.message import Message
 from pathlib import Path
+from unittest import mock
 
 from helpers import FakePalomar, ToolTestCase
 
@@ -192,6 +197,182 @@ class AfterSubmitTests(ToolTestCase):
         self.assertEqual(code, 0)
         self.assertIn("PALOMAR-2026-11-29-000065", out)
         self.assertEqual(self.server.requests[-1]["path"], "/api/v1/results?q=sidorenko")
+
+    def test_status_all_offline(self):
+        api.Store().save({"submission_id": "sub-0002", "access_token": "tok-OTHER-999",
+                          "repository": "owner/other", "commit": "1" * 40,
+                          "registered_at": "2026-12-08T00:00:00Z"})
+        code, out = self.run_cli(["status", "--all"])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.server.requests, [])
+        self.assertIn("sub-0001", out)
+        self.assertIn("[saved]", out)
+        self.assertIn("sub-0002", out)
+        self.assertIn("[registered]", out)
+        self.assertNotIn("tok-SECRET-123", out)
+        self.assertNotIn("tok-OTHER-999", out)
+
+    def test_status_all_json_and_empty_store(self):
+        code, out = self.run_cli(["status", "--all", "--json"])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.server.requests, [])
+        rows = json.loads(out)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["submission_id"], "sub-0001")
+        self.assertEqual(rows[0]["access_token"], "***")
+        # Clear local store to verify empty handling
+        for p in api.Store().root.glob("*.json"):
+            p.unlink()
+        code, out = self.run_cli(["status", "--all", "--json"])
+        self.assertEqual((code, json.loads(out)), (0, []))
+        code, out = self.run_cli(["status", "--all"])
+        self.assertEqual(code, 0)
+        self.assertIn("no saved submissions", out)
+
+    def test_status_all_live_and_partial_error(self):
+        api.Store().save({"submission_id": "sub-0002", "access_token": "tok-BAD",
+                          "repository": "owner/bad", "commit": "2" * 40})
+        code, out = self.run_cli(["status", "--all", "--live"])
+        self.assertEqual(code, 1)
+        self.assertEqual(self.server.paths(), [("GET", "/api/submission"), ("GET", "/api/submission")])
+        self.assertIn("sub-0001", out)
+        self.assertIn("[verifying]", out)
+        self.assertIn("sub-0002", out)
+        self.assertIn("[error:", out)
+        self.assertNotIn("tok-SECRET-123", out)
+        self.assertNotIn("tok-BAD", out)
+
+    def test_status_all_live_json_success(self):
+        code, out = self.run_cli(["status", "--all", "--live", "--json"])
+        self.assertEqual(code, 0)
+        rows = json.loads(out)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["access_token"], "***")
+        self.assertEqual(rows[0]["live"]["status"], "verifying")
+
+    def test_status_all_invalid_flag_combinations(self):
+        for argv in (["status", "--all", "sub-0001"],
+                     ["status", "--all", "--id", "sub-0001"],
+                     ["status", "--all", "--watch"],
+                     ["status", "--live"]):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = cli.main(argv + self.urls)
+            self.assertEqual(code, 2, argv)
+        self.assertEqual(self.server.requests, [])
+
+
+class _FakeResponse:
+    def __init__(self, payload: dict, status: int = 200):
+        self._body = json.dumps(payload).encode()
+        self.status = status
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _http_error(code: int, payload: dict) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(
+        "https://submit.palomar-registry.org/api/submission",
+        code,
+        f"Err {code}",
+        Message(),
+        io.BytesIO(json.dumps(payload).encode()),
+    )
+
+
+class ClientRetryTests(unittest.TestCase):
+    def _client(self, retries=3):
+        sleeps = []
+        client = api.PalomarClient("https://submit.example", "https://data.example",
+                                   retries=retries, backoff=1.0, sleep=sleeps.append)
+        return client, sleeps
+
+    def test_get_retries_urlerror_and_succeeds(self):
+        client, sleeps = self._client()
+        side_effects = [urllib.error.URLError("eof"), urllib.error.URLError("reset"),
+                        _FakeResponse({"status": "verifying"})]
+        with mock.patch("urllib.request.urlopen", side_effect=side_effects) as m:
+            res = client.submission("tok")
+        self.assertEqual(res["status"], "verifying")
+        self.assertEqual(m.call_count, 3)
+        self.assertEqual(sleeps, [1.0, 2.0])
+
+    def test_get_retries_sslerror(self):
+        client, sleeps = self._client()
+        with mock.patch("urllib.request.urlopen",
+                        side_effect=[ssl.SSLError("EOF occurred"), _FakeResponse({"entries": []})]) as m:
+            res = client.search("erdos")
+        self.assertEqual(res, {"entries": []})
+        self.assertEqual(m.call_count, 2)
+        self.assertEqual(sleeps, [1.0])
+
+    def test_get_retries_http_exception(self):
+        client, sleeps = self._client()
+        with mock.patch("urllib.request.urlopen",
+                        side_effect=[http.client.RemoteDisconnected("closed"),
+                                     _FakeResponse({"status": "ok"})]) as m:
+            res = client.submission("tok")
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(m.call_count, 2)
+        self.assertEqual(sleeps, [1.0])
+
+    def test_get_retries_timeout(self):
+        client, sleeps = self._client()
+        with mock.patch("urllib.request.urlopen",
+                        side_effect=[TimeoutError("timed out"), _FakeResponse({"status": "ok"})]) as m:
+            res = client.submission("tok")
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(m.call_count, 2)
+        self.assertEqual(sleeps, [1.0])
+
+    def test_get_retries_503_then_succeeds(self):
+        client, sleeps = self._client()
+        with mock.patch("urllib.request.urlopen",
+                        side_effect=[_http_error(503, {"error": "busy"}),
+                                     _FakeResponse({"status": "review-ready"})]) as m:
+            res = client.submission("tok")
+        self.assertEqual(res["status"], "review-ready")
+        self.assertEqual(m.call_count, 2)
+        self.assertEqual(sleeps, [1.0])
+
+    def test_get_exhausts_retries(self):
+        client, sleeps = self._client(retries=2)
+        errs = [urllib.error.URLError("down")] * 3
+        with mock.patch("urllib.request.urlopen", side_effect=errs) as m:
+            with self.assertRaises(api.PalomarError):
+                client.submission("tok")
+        self.assertEqual(m.call_count, 3)
+        self.assertEqual(sleeps, [1.0, 2.0])
+
+    def test_get_never_retries_4xx(self):
+        client, sleeps = self._client()
+        for code in (401, 404):
+            with mock.patch("urllib.request.urlopen", side_effect=_http_error(code, {"error": "nope"})) as m:
+                with self.assertRaises(api.PalomarError) as ctx:
+                    client._request("GET", "https://submit.example/api/review")
+            self.assertEqual(ctx.exception.status, code)
+            self.assertEqual(m.call_count, 1)
+        self.assertEqual(sleeps, [])
+
+    def test_post_never_retries_urlerror_or_500(self):
+        client, sleeps = self._client()
+        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("eof")) as m:
+            with self.assertRaises(api.PalomarError):
+                client.register("tok", "ab" * 32)
+        self.assertEqual(m.call_count, 1)
+        with mock.patch("urllib.request.urlopen", side_effect=_http_error(500, {"error": "boom"})) as m:
+            with self.assertRaises(api.PalomarError) as ctx:
+                client.withdraw("tok")
+        self.assertEqual(ctx.exception.status, 500)
+        self.assertEqual(m.call_count, 1)
+        self.assertEqual(sleeps, [])
 
 
 if __name__ == "__main__":

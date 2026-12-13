@@ -1,9 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-14)
 
-- README: the showcase adds oeis-a000224-ordowski (OEIS A000224), oeis-a080795-minimax-trees
-  (OEIS A080795) and oeis-a091468-alternating-octopi (OEIS A091468), six repositories in all.
+- `PalomarClient`: read-only `GET` requests now retry transient transport errors (`URLError`,
+  `HTTPException`, `ssl.SSLError`, `TimeoutError`, `ConnectionResetError`) and HTTP 5xx
+  responses with exponential backoff (configurable `retries`, `backoff`, and `sleep`). Non-idempotent
+  `POST` requests and HTTP 4xx errors are never retried.
+- `status --all [--live] [--json]`: summarize all saved submissions from the local store with
+  tokens redacted, or query Palomar for each submission's live status when `--live` is passed.
+- README: the showcase now includes all six live Palomar Registry IDs (`PALOMAR-2026-12-03-000031`,
+  `000032`, `000033`, `000007`, `000055`, `000056`), adding `oeis-a000224-ordowski` (OEIS A000224),
+  `oeis-a080795-minimax-trees` (OEIS A080795) and `oeis-a091468-alternating-octopi` (OEIS A091468).
 - Agent skill: Lean v4.36 deprecates `if_pos`, `if_neg`, `dif_pos` and `dif_neg`, and how to write
   library code that compiles without warnings on both v4.33 and v4.36; three-kernel timings of
   a kernel search before and after pruning it by cofactor enumeration (OEIS A000224); overlapping

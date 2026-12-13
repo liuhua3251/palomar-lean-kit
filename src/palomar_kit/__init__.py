@@ -4,7 +4,7 @@ Scaffold Palomar-ready repositories, run the registry's checks locally on small
 machines, and drive the official no-browser submission protocol.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 PALOMAR_SUBMIT_URL = "https://submit.palomar-registry.org"
 PALOMAR_DATA_URL = "https://data.palomar-registry.org"

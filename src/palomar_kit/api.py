@@ -15,9 +15,11 @@ that `palomar-kit review` has shown, and an explicit confirmation.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
+import ssl
 import subprocess
 import time
 import urllib.error
@@ -26,7 +28,7 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import PALOMAR_DATA_URL, PALOMAR_SUBMIT_URL, __version__
 from .util import config_dir, read_json, write_private_json
@@ -64,38 +66,53 @@ def now() -> str:
 
 class PalomarClient:
     def __init__(self, submit_url: Optional[str] = None, data_url: Optional[str] = None,
-                 timeout: float = 60.0):
+                 timeout: float = 60.0, retries: int = 3, backoff: float = 1.0,
+                 sleep: Callable[[float], None] = time.sleep):
         self.submit_url = (submit_url or os.environ.get("PALOMAR_KIT_SUBMIT_URL")
                            or PALOMAR_SUBMIT_URL).rstrip("/")
         self.data_url = (data_url or os.environ.get("PALOMAR_KIT_DATA_URL")
                          or PALOMAR_DATA_URL).rstrip("/")
         self.timeout = timeout
+        self.retries = max(0, retries)
+        self.backoff = max(0.0, backoff)
+        self._sleep = sleep
 
     def _request(self, method: str, url: str, body: Optional[dict] = None,
                  token: Optional[str] = None) -> Tuple[int, Any]:
+        is_get = method.upper() == "GET"
+        max_attempts = (1 + self.retries) if is_get else 1
         data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(url, data=data, method=method)
-        request.add_header("User-Agent", USER_AGENT)
-        request.add_header("Accept", "application/json")
-        if data is not None:
-            request.add_header("Content-Type", "application/json")
-        if token:
-            request.add_header("Authorization", f"Bearer {token}")
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                raw = response.read().decode("utf-8") or "{}"
-                return response.status, json.loads(raw)
-        except urllib.error.HTTPError as exc:
-            raw = exc.read().decode("utf-8", errors="replace")
+        for attempt in range(max_attempts):
+            request = urllib.request.Request(url, data=data, method=method)
+            request.add_header("User-Agent", USER_AGENT)
+            request.add_header("Accept", "application/json")
+            if data is not None:
+                request.add_header("Content-Type", "application/json")
+            if token:
+                request.add_header("Authorization", f"Bearer {token}")
             try:
-                payload = json.loads(raw) if raw else {}
-            except json.JSONDecodeError:
-                payload = {"error": raw[:500]}
-            message = payload.get("error") or payload.get("message") or exc.reason
-            raise PalomarError(f"HTTP {exc.code}: {message}", exc.code, payload,
-                               exc.headers.get("Retry-After")) from None
-        except urllib.error.URLError as exc:
-            raise PalomarError(f"cannot reach {url}: {exc.reason}") from None
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    raw = response.read().decode("utf-8") or "{}"
+                    return response.status, json.loads(raw)
+            except urllib.error.HTTPError as exc:
+                raw = exc.read().decode("utf-8", errors="replace")
+                try:
+                    payload = json.loads(raw) if raw else {}
+                except json.JSONDecodeError:
+                    payload = {"error": raw[:500]}
+                message = payload.get("error") or payload.get("message") or exc.reason
+                if is_get and 500 <= exc.code < 600 and attempt + 1 < max_attempts:
+                    self._sleep(self.backoff * (2 ** attempt))
+                    continue
+                raise PalomarError(f"HTTP {exc.code}: {message}", exc.code, payload,
+                                   exc.headers.get("Retry-After")) from None
+            except (urllib.error.URLError, http.client.HTTPException, ssl.SSLError,
+                    TimeoutError, ConnectionResetError, OSError) as exc:
+                if attempt + 1 < max_attempts:
+                    self._sleep(self.backoff * (2 ** attempt))
+                    continue
+                detail = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+                raise PalomarError(f"cannot reach {url}: {detail}") from None
 
     # -- submission service
     def intake(self, repository: str, commit: str, comparator_config_path: str,
