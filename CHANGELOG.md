@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 (2026-12-24)
+
+- README: expanded the showcase to seven live Palomar Registry entries, adding
+  `liuhua3251/erdos-1127-davies` (`PALOMAR-2026-12-20-000011`, Erdős Problem 1127 / Davies's
+  1972 theorem under CH, 7 modules, 1,560 lines).
+
 ## 0.3.0 (2026-12-14)
 
 - `PalomarClient`: read-only `GET` requests now retry transient transport errors (`URLError`,
