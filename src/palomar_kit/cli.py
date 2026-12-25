@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import PALOMAR_MIN_TOOLCHAIN, PALOMAR_PIPELINE_COMMIT, STANDARD_AXIOMS, __version__
-from . import api, checks, collide as collide_mod, leanrun, scaffold, typeof as typeof_mod, ui
+from . import api, checks, ci_check, collide as collide_mod, extract_fc as extract_fc_mod, leanrun, scaffold, typeof as typeof_mod, ui
 from .util import (find_tool, human_bytes, low_memory_machine, run, swap_used_bytes,
                    total_memory_bytes)
 
@@ -114,6 +114,36 @@ def cmd_check(args) -> int:
     if not args.json:
         ui.heading(f"palomar-kit check — {root}")
     return ui.print_report(results, as_json=args.json, verbose=args.verbose)
+
+
+def cmd_ci_check(args) -> int:
+    root = Path(args.directory).resolve()
+    mode = "full" if args.full else "fast"
+    low_mem = (not args.parallel) and (args.low_mem or low_memory_machine())
+    log = (lambda m: None) if args.json else (lambda m: print(ui.dim(f"    … {m}"), flush=True))
+    if mode == "full" and not args.json:
+        label = "low-memory serial (LEAN_NUM_THREADS=1)" if low_mem else "serial"
+        print(ui.dim(f"  Lean steps run one process at a time — mode: {label}"))
+    report = ci_check.run_ci_check(
+        root,
+        mode=mode,
+        config=args.config,
+        metadata=args.metadata,
+        no_sandbox=args.no_sandbox,
+        low_mem=low_mem,
+        allow_mathlib_build=args.allow_mathlib_build,
+        log=log,
+    )
+    ci_check.write_step_summary(report.results, mode=mode)
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+        return 0 if report.ok else 1
+    ui.heading(f"palomar-kit ci-check ({mode}) — {root}")
+    rc = ui.print_report(report.results, as_json=False, verbose=args.verbose)
+    if args.github_annotations:
+        for ann in report.annotations:
+            print(ann.to_github_command())
+    return rc
 
 
 # --------------------------------------------------------------------------- submission
@@ -543,6 +573,30 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("ci-check",
+                       help="CI-ready check with proof-hygiene, secret scan and GitHub annotations")
+    p.add_argument("directory", nargs="?", default=".")
+    mode_group = p.add_mutually_exclusive_group()
+    mode_group.add_argument("--fast", action="store_true",
+                            help="static + CI hygiene/secret scans only (default, no Lean build)")
+    mode_group.add_argument("--full", action="store_true",
+                            help="run --fast checks plus serial Lean build, pp.all, axioms and comparator")
+    p.add_argument("--config", default="comparator.json")
+    p.add_argument("--metadata", default="formalization.yaml")
+    p.add_argument("--json", action="store_true", help="emit machine-readable JSON report")
+    p.add_argument("--github-annotations", action="store_true",
+                   help="emit GitHub Actions ::error/::warning workflow annotations")
+    p.add_argument("--no-sandbox", action="store_true",
+                   help="run lake comparator without bubblewrap in --full mode (trusted projects only)")
+    p.add_argument("--low-mem", action="store_true", help="force LEAN_NUM_THREADS=1 (default on ≤16 GiB)")
+    p.add_argument("--parallel", action="store_true", help="do not force low-memory mode")
+    p.add_argument("--allow-mathlib-build", action="store_true",
+                   help="allow building Mathlib itself in --full mode")
+    p.add_argument("-v", "--verbose", action="store_true")
+    p.set_defaults(func=cmd_ci_check)
+
+    extract_fc_mod.register_subparser(sub)
 
     def server_args(q):
         q.add_argument("--submit-url", help=argparse.SUPPRESS)

@@ -1,0 +1,42 @@
+name: "Palomar Lean Kit CI Check"
+description: "Run Palomar Registry static checks, Lean proof hygiene, secret/privacy scans, and optional full Lean 4 verification with GitHub Actions annotations and step summary."
+
+inputs:
+  directory:
+    description: "Path to the Lean 4 project directory to check"
+    required: false
+    default: "."
+  mode:
+    description: "Check mode: 'fast' (static + hygiene/privacy scans, zero Lean build) or 'full' (also runs serial Lean build, pp.all, axioms, and comparator)"
+    required: false
+    default: "fast"
+  no-sandbox:
+    description: "Pass --no-sandbox to lake comparator in full mode (trusted projects only)"
+    required: false
+    default: "false"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run palomar-kit ci-check
+      shell: bash
+      env:
+        INPUT_DIRECTORY: ${{ inputs.directory }}
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_NO_SANDBOX: ${{ inputs.no-sandbox }}
+      run: |
+        set -euo pipefail
+        args=("$INPUT_DIRECTORY")
+        case "$INPUT_MODE" in
+          fast) args+=("--fast") ;;
+          full) args+=("--full") ;;
+          *)
+            echo "::error::Invalid mode '$INPUT_MODE' (expected 'fast' or 'full')"
+            exit 2
+            ;;
+        esac
+        if [ "$INPUT_NO_SANDBOX" = "true" ]; then
+          args+=("--no-sandbox")
+        fi
+        args+=("--github-annotations")
+        PYTHONPATH="$GITHUB_ACTION_PATH/src" python3 -m palomar_kit ci-check "${args[@]}"

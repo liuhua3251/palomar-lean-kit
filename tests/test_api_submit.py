@@ -75,7 +75,7 @@ class SubmitFlowTests(ToolTestCase):
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(cli.main(base + ["--yes"]), 2)
             os.environ["FAKE_PREFLIGHT"] = "success"
-            with redirect_stdout(io.StringIO()):
+            with redirect_stdout(io.StringIO()), mock.patch("sys.stdin", io.StringIO("")):
                 self.assertEqual(cli.main(base), 1)  # stdin is not a TTY: no confirmation
             self.assertEqual(server.requests, [])
             with redirect_stdout(io.StringIO()):
@@ -127,7 +127,8 @@ class AfterSubmitTests(ToolTestCase):
         self.assertEqual(self.run_cli(["register", "--review-sha256", digest, "--confirm"])[0], 2)
         self.run_cli(["review"])
         self.assertEqual(self.run_cli(["register", "--review-sha256", "cd" * 32, "--confirm"])[0], 2)
-        self.assertEqual(self.run_cli(["register", "--review-sha256", digest])[0], 1)  # no TTY
+        with mock.patch("sys.stdin", io.StringIO("")):
+            self.assertEqual(self.run_cli(["register", "--review-sha256", digest])[0], 1)  # no TTY
         self.assertEqual(self.server.registered, [])
         self.assertEqual(self.run_cli(["register", "--review-sha256", digest, "--confirm"])[0], 0)
         self.assertEqual(self.server.registered, [{"review_sha256": digest}])

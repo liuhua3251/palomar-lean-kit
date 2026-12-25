@@ -92,6 +92,8 @@ concatenated (see the `typeof` row below).
 | `cache list` / `cache clone` | find built Mathlib checkouts; clone `.lake/packages` (APFS `cp -c`, Linux `--reflink=auto`) |
 | `init DIR --name N [--mathlib-from P]` | PalomarTemplate layout: Challenge/Solution, library, `comparator.json`, `formalization.yaml` v0.4, `ci.yml`, `palomar-preflight.yml`, Apache-2.0 `LICENSE`, `lake-manifest.json` matching the reused cache |
 | `check [--full]` | module headers, 10,000-line and Challenge 1,000-line/100 KiB limits, symlinks, `comparator.json` rules, toolchain ≥ v4.35.0-rc2, Mathlib/toolchain alignment, `formalization.yaml` fields and `TEMPLATE` leftovers, preflight pinning; with `--full`: serial build, pp.all identity, axiom audit, `lake comparator` with NanoDa and con-ron |
+| `ci-check [--fast \| --full]` | CI-ready check combining static checks, Lean proof-hygiene scanning (`sorry`, `admit`, `native_decide`, standalone `axiom` outside `Challenge.lean`), secret/private-email scanning, `--github-annotations` (`::error`/`::warning`), and `$GITHUB_STEP_SUMMARY` Markdown tables |
+| `extract-fc SOURCE` | extract Lean v4.36.0 `Challenge.lean`, `Solution.lean` stub, and `comparator.json` directly from a `formal-conjectures` `.lean` file (stripping upstream attributes/imports, supporting `--theorem`, `--fc-root` ForMathlib scanning, and `--dry-run`) |
 | `typeof` | generate (and with `--run` compile) a `type_of%` transfer file inside the upstream repository; library files keep their own scopes, and duplicate `universe` declarations are dropped |
 | `collide TERMS…` | three prior-work checks: Palomar Registry, formal-conjectures PRs/issues, aggregator trees and code search |
 | `search QUERY` | read-only Palomar Registry search |
@@ -101,6 +103,16 @@ concatenated (see the `typeof` row below).
 | `withdraw [ID]` · `submissions` | withdraw; list saved submissions (tokens redacted) |
 
 All commands take `--help`; `check`, `collide`, `search` and `status` take `--json`. Read-only `GET` requests automatically retry transient transport errors and HTTP 5xx responses with exponential backoff (never `POST` or 4xx). `ID` is a saved submission id (`palomar-kit status bd7au0f7wamg`, or `--id …`); without it the latest is used.
+
+## GitHub Action (`action.yml`)
+
+Use `palomar-lean-kit` as a composite GitHub Action in any Palomar Lean repository:
+
+```yaml
+- uses: liuhua3251/palomar-lean-kit@v0.4.0
+  with:
+    mode: fast          # or "full" (serial build + pp.all + axioms + comparator)
+```
 
 ## Low-memory design
 

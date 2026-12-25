@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 (2026-12-25)
+
+- `ci-check [--fast | --full]`: new CI-ready verification command combining all static checks
+  with Lean proof-hygiene scanning (rejects `sorry`, `admit`, `native_decide`, and standalone
+  `axiom` outside `Challenge.lean` using comment/string-aware scanning), secret/private-email
+  scanning, GitHub Actions workflow annotations (`--github-annotations`), and Markdown
+  `$GITHUB_STEP_SUMMARY` reports.
+- `action.yml`: composite GitHub Action wrapping `palomar-kit ci-check` (`directory`, `mode`,
+  `no-sandbox`).
+- `extract-fc SOURCE [--theorem NAME] [--fc-root PATH] [-o DIR] [--dry-run] [--json]`: extract
+  Lean v4.36.0 `Challenge.lean`, `Solution.lean` stub, and `comparator.json` directly from a
+  `formal-conjectures` `.lean` file, stripping upstream attributes/imports, keeping transitively
+  referenced helper definitions, scanning `FormalConjecturesForMathlib/` when `--fc-root` is given,
+  and suggesting minimal Mathlib imports.
+- Tests: fixed `tests/test_api_submit.py` interactive PTY hang by mocking non-TTY `sys.stdin`, plus
+  added `tests/test_ci_check.py` (16 tests) and `tests/test_extract_fc.py` (13 tests).
+
 ## 0.3.1 (2026-12-24)
 
 - README: expanded the showcase to seven live Palomar Registry entries, adding
